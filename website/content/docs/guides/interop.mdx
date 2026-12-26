@@ -335,6 +335,42 @@ for g in gates:
 print(qc.gate_count)  # 2
 ```
 
+## Tensor-Network Interop
+
+`superfermion.tensor_networks` adds state-level interop on top of the circuit bridges
+above: convert between Superfermion results/handles and MPS, TTN, PEPS, MPO tensor
+networks, export networks back to Python or Rust `State` handles, and run
+tensor-network simulations that return standard `RunResult` objects.
+
+| Function | Direction | Notes |
+|---|---|---|
+| `from_sf_state(obj, ansatz="mps", ...)` | Superfermion result/state to TN | ansatz `mps`, `ttn`, `peps`, `mpo`; stabilizer states need `circuit=` |
+| `from_sf_cat(handle, ansatz="mps", ...)` | `sf.cat` handle to TN | any cat mode; symbolic handles need `params=`; `stabilizer`/`clifford` need `circuit=` |
+| `to_sf_state(tn, *, path="auto")` | TN to state handle | `path="python"` returns `PurePythonState`; `"rust"` returns native `sf.State`; `"auto"` prefers Rust |
+| `evolve_circuit(circuit, ansatz, bond_dim=64, ...)` | Circuit to TN | `mps`, `ttn`, `peps`, `peps3d`; `mera`/`mpo` raise `NotImplementedError` |
+| `simulate_tn(circuit, ansatz, ..., shots=0, seed=None)` | Circuit to `RunResult` | standard counts/probabilities/state metadata; `return_tn=True` also returns the network |
+| `from_rust_mps(handle, max_bond=None, cutoff=0.0)` | Rust `evolve_mps` handle to `MPS` | reorders SWAP-routed tensors back into qubit order |
+
+```python
+import superfermion as sf
+from superfermion.tensor_networks import from_sf_state, simulate_tn, to_sf_state
+
+qc = sf.Circuit(4).h(0).cnot(0, 1).ry(0.3, 2).cnot(2, 3)
+
+# Superfermion result -> tensor network -> Rust state
+res = sf.run(qc, shots=16, method="statevector")
+mps = from_sf_state(res, "mps")
+state = to_sf_state(mps, path="rust")           # native sf.State
+
+# Tensor-network simulation that returns a standard RunResult
+tn_res = simulate_tn(qc, "mps", bond_dim=32, shots=128, seed=7)
+print(tn_res.metadata["backend"])               # sf-tn-python
+print(tn_res.metadata["max_bond_dimension"])    # 2
+```
+
+See the [Tensor Networks guide](/docs/guides/tensor-networks) for ansatze, examples,
+and limits.
+
 ## Caveats
 
 - **Gate mappings are best-effort** — framework-specific gates (e.g., PennyLane's `qml.QubitUnitary`) may not have a direct Superfermion equivalent

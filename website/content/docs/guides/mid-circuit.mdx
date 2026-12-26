@@ -189,6 +189,34 @@ collapse-and-reprepare, which this plan does not model - use
 sf.run(circuit, method="statevector", shots=N) from Python
 ```
 
+## Performance and the fast path
+
+Statevector dynamic circuits run through an additive fast path in `simulate_dynamic`:
+the maximal unconditional deterministic gate prefix is hoisted out of the shot loop,
+and each post-prefix trajectory runs on a compact state with collapsed qubits removed.
+For a fixed seed the fast path reproduces the legacy trajectory replay bit-for-bit
+(same RNG draws, summation order and output orientation). Set `SF_DYNAMIC_LEGACY=1`
+in the environment to route back through the original per-shot full-state replay.
+The MPS trajectory path (`method="mps"`) does not use this fast path.
+
+The `sf-tn-h2h-v1` head-to-head study measured dynamic circuits against Qiskit Aer,
+PennyLane and Cirq on one Windows host with single-thread pinned libraries (pooled
+paired-block medians over two sessions; fresh circuit/qnode construction, execution
+and counts retrieval inside the timer):
+
+| Circuit | Shots | Superfermion | Qiskit Aer | PennyLane | Cirq | Verdict |
+|---|---|---|---|---|---|---|
+| Teleportation chain m=4 (n=12) | 50 | 2.55 ms | 151.31 ms (68.04x) | 519.23 ms (216.83x) | 262.05 ms (108.44x) | WIN |
+| Repetition code d=3, 4 error patterns | 50 | 7.95 ms | 469.66 ms (55.04x) | 1582.83 ms (197.68x) | 945.09 ms (114.25x) | WIN |
+| One-way MBQC wire n=17 | 50 | 132.27 ms | 6491.75 ms (52.62x) | 13871.03 ms (107.64x) | 771.93 ms (5.33x) | WIN |
+| Teleportation chain m=40 (n=120), MPS bond 64 | 64 | 35.36 ms | 172.95 ms (4.96x) | — | — | WIN |
+
+Speedups are peer time divided by Superfermion time. These are small-shot,
+single-host measurements with construction inside the timer, not an
+industry-standard benchmark; the full protocol, per-row scopes and limitations are
+on the [Performance Benchmarks](/docs/reference/performance#tensor-network-head-to-head-benchmark)
+page.
+
 ## See also
 
 - Measurement types: [Variance & Mutual Information](/docs/guides/measurements)

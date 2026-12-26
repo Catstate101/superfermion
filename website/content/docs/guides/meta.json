@@ -15,6 +15,7 @@
     "qec",
     "ml-frameworks",
     "providers",
-    "interop"
+    "interop",
+    "tensor-networks"
   ]
 }

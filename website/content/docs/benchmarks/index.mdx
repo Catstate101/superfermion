@@ -1,6 +1,6 @@
 ---
 title: "Benchmark evidence archive"
-description: "Every SuperFermion benchmark run - the desktop grid, the laptop MPS/MCM, sf-cat and execution-mode suites, and the draft paper (PDF, Markdown, LaTeX) - with raw data, figures and a row-by-row consistency check."
+description: "Every SuperFermion benchmark run - the desktop grid, the laptop MPS/MCM, sf-cat, execution-mode suites and the tensor-network head-to-head study, plus the draft paper (PDF, Markdown, LaTeX) - with raw data, figures and a row-by-row consistency check."
 ---
 
 ## Key tables
@@ -109,11 +109,61 @@ its exact desktop job, and every execution-mode value must be identical to the l
 **15/15 checks passed.** The machine-readable report is
 [benchmark_consistency_report.json](/downloads/benchmark_consistency_report.json).
 
+## Tensor-network head-to-head
+
+A separate study lives in `benchmarks/tensor_networks_head_to_head` (protocol
+`sf-tn-h2h-v1`): 50 rows over 32 prepared inputs across MPS, MPO, TTN, 2D and 3D
+PEPS, MERA, mid-circuit measurement and generic labeled contraction. It compares
+Superfermion's native Rust lanes and additive Python tensor-network package with
+quimb, TeNPy, ITensor / ITensorNetworks, the `tensor-network` library, Qiskit Aer,
+PennyLane and Cirq. Every engine-row cell runs in a fresh worker process with paired
+ABBA blocks over two sessions, on one pinned Windows 11 host with all libraries
+single-threaded (Superfermion 0.1.31).
+
+**Table (sf-tn-h2h-v1 verdicts) - Pre-registered verdict counts**
+
+| Slice | WIN | LOSS | TIE | UNKNOWN | Total |
+|---|---:|---:|---:|---:|---:|
+| Rows | 37 | 0 | 9 | 4 | 50 |
+| Peer comparisons | 74 | 0 | 9 | 1 | 84 |
+
+By family the rows split `mps` 8/0/6/0, `mpo` 5/0/2/0, `ttn` 3/0/1/1, `peps2d`
+10/0/0/0, `peps3d` 1/0/0/3, `mera` 6/0/0/0 and `mcm` 4/0/0/0 in
+WIN/LOSS/TIE/UNKNOWN order.
+
+The validation report (manifest SHA-256
+`e0ecf7a50ebe972d3fa76bfa96ef5eed7d02187145380fcfb990852665d82362`) records
+`ok = true`, `inputs_verified = true`, `manifest_hash_ok = true`, zero problems and
+two warnings: ITensorNetworks 0.22.0's dense TTN constructor is broken upstream, so
+`ttn_from_dense_brick4_n16` is `not_offered` for `itensor_ttn` in both sessions.
+Each session holds 412 records, 134 cells and 278 timed samples (133 `ok`, 1
+`not_offered`, 0 `error`, 0 `over_budget`).
+
+Read the caveats before quoting a number: three lossy-cap accuracy-sweep rows
+(`mps_bond_tvd_n16_chi2`, `mps_bond_exp_n200_chi8`, `peps2d_circuit_3x3_l4_chi2`)
+miss their pre-registered accuracy target for every engine measured; Aer's median
+is faster on three MPS rows inside the TIE band (0.84x to 0.87x); PEPS 3D native
+rows are solo measurements reported UNKNOWN, never wins; `sf_core` MPS rows exclude
+Python `Circuit` and `to_ir()` build time from the scored timer (sensitivity in the
+report); quimb and TeNPy were not measured on `mps_brick12_n200`; and each pooled
+median rests on 4 timed samples (6 for TVD chi=4 and chi=8). The study is not an
+industry-standard benchmark and its numbers are not pooled with the dated archive
+studies above.
+
+### Tensor-network evidence files
+
+- [Full report](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/results/report.md) - all 50 row tables, accuracy targets, time-to-target, limitations and reproduction commands
+- [Scorecard](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/results/scorecard.json) and [validation report](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/results/validation_report.json)
+- [Manifest](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/manifest.json) and raw session records: [session 1](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/results/session1.jsonl) and [session 2](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/results/session2.jsonl)
+- Headline tables and reading notes on the [Performance Benchmarks page](/docs/reference/performance#tensor-network-head-to-head-benchmark)
+
 ## What is deliberately not comparable
 
 - The three studies keep separate timing contracts: statevector jobs report the primary
   compute stage, execution-mode rungs report ABBA window means, and MPS jobs report their
-  own contracts. No cross-study compute total is introduced.
+  own contracts. No cross-study compute total is introduced. The tensor-network
+  head-to-head study (`sf-tn-h2h-v1`) is a fourth, independent paired-block study with
+  its own row-level scopes; its numbers are not merged with these studies either.
 - `Mode::Stab` and `Mode::Cliff` compile to the same Pauli-frame tableau; matching rows at
   equal circuit and qubit count are by construction.
 - `Mode::Dm` is a documented hold-out in the cat crate; the density-matrix section measures
