@@ -91,6 +91,172 @@ pub struct CircuitMetadata {
     pub optimization_level: u8,
 }
 
+/// Compact state used by the additive fast path of
+/// [`QuantumDAG::simulate_dynamic`].
+///
+/// Qubits collapsed by a measurement (or reset to |0>) are removed from the
+/// amplitude buffer and recorded in `dead`; the remaining `live` qubits stay
+/// in ascending original-qubit order so compact bit `b` maps to original
+/// qubit `live[b]`.  This preserves the exact summation order and RNG-draw
+/// count of the legacy full-state implementation while collapses only scan
+/// the shrinking active support.
+struct DynamicCompactState {
+    amps: Vec<num_complex::Complex64>,
+    live: Vec<usize>,
+    pos: Vec<usize>,
+    dead: Vec<Option<u8>>,
+}
+
+impl DynamicCompactState {
+    fn from_full(amps: Vec<num_complex::Complex64>, n: usize) -> Self {
+        Self {
+            amps,
+            live: (0..n).collect(),
+            pos: (0..n).collect(),
+            dead: vec![None; n],
+        }
+    }
+
+    /// Re-insert a collapsed qubit (with its fixed bit value) as a live bit so
+    /// gate kernels can act on it; the opposite-value slice is exactly zero,
+    /// matching the legacy full-state buffer.
+    fn expand(&mut self, q: usize) {
+        let v = match self.dead[q] {
+            Some(v) => v,
+            None => return,
+        };
+        let c = self.live.partition_point(|&x| x < q);
+        let old_len = self.amps.len();
+        let new_len = old_len << 1;
+        let mut new_amps = vec![num_complex::Complex64::new(0.0, 0.0); new_len];
+        let low_mask = (1usize << c) - 1;
+        let vbit = (v as usize) << c;
+        for j in 0..old_len {
+            let low = j & low_mask;
+            let upper = j >> c;
+            let idx = low | vbit | (upper << (c + 1));
+            new_amps[idx] = self.amps[j];
+        }
+        self.amps = new_amps;
+        self.live.insert(c, q);
+        self.pos[q] = c;
+        for b in c..self.live.len() {
+            self.pos[self.live[b]] = b;
+        }
+        self.dead[q] = None;
+    }
+
+    /// Measure qubit `q` with the exact RNG-draw count, collapse formula and
+    /// probability accumulation order of [`QuantumDAG::collapse_measure`].
+    fn collapse(&mut self, q: usize, rng: &mut rand::rngs::StdRng) -> u8 {
+        use rand::Rng;
+        if let Some(v) = self.dead[q] {
+            let u: f64 = rng.gen();
+            if v == 1 {
+                // Legacy p0 == 0.0 -> bit 1, scale 1.0 (no-op on amplitudes).
+                return 1;
+            }
+            let mut p0 = 0.0f64;
+            for a in self.amps.iter() {
+                p0 += a.re * a.re + a.im * a.im;
+            }
+            let bit = if u < p0 { 0u8 } else { 1u8 };
+            let pb = if bit == 0 { p0 } else { 1.0 - p0 };
+            let scale = 1.0 / pb.sqrt();
+            if bit == 0 {
+                for a in self.amps.iter_mut() {
+                    *a = num_complex::Complex64::new(a.re * scale, a.im * scale);
+                }
+            } else {
+                for a in self.amps.iter_mut() {
+                    *a = num_complex::Complex64::new(0.0, 0.0);
+                }
+                self.dead[q] = Some(1);
+            }
+            return bit;
+        }
+
+        let c = self.pos[q];
+        let stride = 1usize << c;
+        let dim = self.amps.len();
+        let block = stride << 1;
+        let mut p0 = 0.0f64;
+        let mut base = 0usize;
+        while base < dim {
+            for i in base..base + stride {
+                let a = self.amps[i];
+                p0 += a.re * a.re + a.im * a.im;
+            }
+            base += block;
+        }
+        let bit = if rng.gen::<f64>() < p0 { 0u8 } else { 1u8 };
+        let pb = if bit == 0 { p0 } else { 1.0 - p0 };
+        let scale = 1.0 / pb.sqrt();
+        let low_mask = stride - 1;
+        let new_len = dim >> 1;
+        let bit_off = (bit as usize) << c;
+        for t in 0..new_len {
+            let low = t & low_mask;
+            let upper = t >> c;
+            let old_idx = low | bit_off | (upper << (c + 1));
+            let a = self.amps[old_idx];
+            self.amps[t] = num_complex::Complex64::new(a.re * scale, a.im * scale);
+        }
+        self.amps.truncate(new_len);
+        self.dead[q] = Some(bit);
+        self.pos[q] = usize::MAX;
+        self.live.remove(c);
+        for b in c..self.live.len() {
+            self.pos[self.live[b]] = b;
+        }
+        bit
+    }
+
+    /// Mid-circuit reset: same collapse as [`Self::collapse`], then the
+    /// recorded bit is cleared to 0 (the qubit is removed from `live`
+    /// either way, matching the legacy measure-and-flip semantics).
+    fn reset(&mut self, q: usize, rng: &mut rand::rngs::StdRng) {
+        let _ = self.collapse(q, rng);
+        self.dead[q] = Some(0);
+    }
+
+    /// Final sampling over the active amplitudes followed by expansion of
+    /// the fixed dead bits into the legacy output bit order (q0 printed
+    /// last, matching the existing synthetic-string orientation).
+    fn sample_string(&self, n: usize, rng: &mut rand::rngs::StdRng) -> String {
+        use rand::Rng;
+        let live_len = self.amps.len();
+        let mut cumulative = vec![0.0f64; live_len + 1];
+        for i in 0..live_len {
+            let a = self.amps[i];
+            cumulative[i + 1] = cumulative[i] + a.re * a.re + a.im * a.im;
+        }
+        let total = cumulative[live_len];
+        let r: f64 = rng.gen::<f64>() * total;
+        let idx = match cumulative
+            .binary_search_by(|v| v.partial_cmp(&r).unwrap_or(std::cmp::Ordering::Less))
+        {
+            Ok(i) => i.min(live_len - 1),
+            Err(i) => (i - 1).min(live_len - 1),
+        };
+        let mut full_idx = 0usize;
+        for (b, &q) in self.live.iter().enumerate() {
+            if (idx >> b) & 1 == 1 {
+                full_idx |= 1usize << q;
+            }
+        }
+        for q in 0..n {
+            if let Some(1) = self.dead[q] {
+                full_idx |= 1usize << q;
+            }
+        }
+        (0..n)
+            .rev()
+            .map(|q| if (full_idx >> q) & 1 == 1 { '1' } else { '0' })
+            .collect()
+    }
+}
+
 /// The quantum circuit as a Directed Acyclic Graph.
 ///
 /// Nodes = quantum operations.
@@ -1138,6 +1304,10 @@ impl QuantumDAG {
         use rand::Rng;
         use rand::SeedableRng;
 
+        if std::env::var_os("SF_DYNAMIC_LEGACY").is_none() {
+            return self.simulate_dynamic_fast(shots, seed);
+        }
+
         let n = self.n_qubits;
         let dim = 1usize << n;
         let use_par = dim >= Self::PARALLEL_THRESHOLD && rayon::current_num_threads() > 1;
@@ -1245,6 +1415,139 @@ impl QuantumDAG {
         // is kept for shots == 1 / single-threaded runs.  Aggregation order
         // does not affect the counts.
         let keys: Vec<String> = if shots > 1 && rayon::current_num_threads() > 1 {
+            use rayon::prelude::*;
+            (0..shots as u64).into_par_iter().map(run_shot).collect()
+        } else {
+            (0..shots as u64).map(run_shot).collect()
+        };
+        let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        for key in keys {
+            *counts.entry(key).or_insert(0) += 1;
+        }
+        counts
+    }
+
+    /// Additive fast path for [`Self::simulate_dynamic`]: hoists the maximal
+    /// unconditional deterministic gate prefix out of the shot loop and runs
+    /// each post-prefix trajectory on a compact state that drops collapsed
+    /// qubits.  Bit-identical to the legacy trajectory replay for the same
+    /// seeds (same RNG draws, summation order and output orientation).
+    fn simulate_dynamic_fast(
+        &self,
+        shots: usize,
+        seed: u64,
+    ) -> std::collections::HashMap<String, usize> {
+        use rand::SeedableRng;
+
+        let n = self.n_qubits;
+        let dim = 1usize << n;
+        let threads = rayon::current_num_threads();
+        let use_par = dim >= Self::PARALLEL_THRESHOLD && threads > 1;
+
+        // Shot-invariant plan (topological order + per-op gate matrices).
+        let plan: Vec<(NodeId, Option<nalgebra::DMatrix<num_complex::Complex64>>)> = self
+            .topological_order()
+            .into_iter()
+            .filter_map(|node_id| {
+                let op = &self.graph[node_id];
+                if op.op_type.is_boundary() || op.op_type == OpType::Barrier {
+                    return None;
+                }
+                let mat = match &op.op_type {
+                    OpType::Measure | OpType::MeasureAll | OpType::Reset => None,
+                    _ => Some(op.op_type.to_matrix()),
+                };
+                Some((node_id, mat))
+            })
+            .collect();
+
+        // Maximal deterministic unconditional prefix: gates before the first
+        // measurement/reset/conditioned op all act from |0...0>, so their
+        // state is identical for every shot and is built once here.
+        let mut prefix_len = 0usize;
+        while prefix_len < plan.len() {
+            let op = &self.graph[plan[prefix_len].0];
+            if op.condition.is_some() {
+                break;
+            }
+            match op.op_type {
+                OpType::Measure | OpType::MeasureAll | OpType::Reset => break,
+                _ => prefix_len += 1,
+            }
+        }
+        let mut prefix_state = vec![num_complex::Complex64::new(0.0, 0.0); dim];
+        prefix_state[0] = num_complex::Complex64::new(1.0, 0.0);
+        for (node_id, gate_mat) in &plan[..prefix_len] {
+            let op = &self.graph[*node_id];
+            let gate_u = gate_mat.as_ref().expect("gate matrix precomputed");
+            Self::apply_gate_inplace(&mut prefix_state, op, gate_u, use_par);
+        }
+
+        let run_shot = |shot_idx: u64| -> String {
+            let mut rng = rand::rngs::StdRng::seed_from_u64(crate::mix_seed(seed, shot_idx));
+            let mut creg = vec![0u64; self.n_cbits];
+            let mut cs = DynamicCompactState::from_full(prefix_state.clone(), n);
+            for (node_id, gate_mat) in &plan[prefix_len..] {
+                let op = &self.graph[*node_id];
+                match &op.op_type {
+                    OpType::Measure => {
+                        if let Some((cbit, value)) = op.condition {
+                            if creg[cbit] != value {
+                                continue;
+                            }
+                        }
+                        let q = op.qubits[0];
+                        let cbit = op.classical_bits.first().copied().unwrap_or(q);
+                        let bit = cs.collapse(q, &mut rng);
+                        creg[cbit] = bit as u64;
+                    }
+                    OpType::MeasureAll => {
+                        for q in 0..n {
+                            let bit = cs.collapse(q, &mut rng);
+                            creg[q] = bit as u64;
+                        }
+                    }
+                    OpType::Reset => {
+                        if let Some((cbit, value)) = op.condition {
+                            if creg[cbit] != value {
+                                continue;
+                            }
+                        }
+                        let q = op.qubits[0];
+                        cs.reset(q, &mut rng);
+                    }
+                    _ => {
+                        if let Some((cbit, value)) = op.condition {
+                            if creg[cbit] != value {
+                                continue;
+                            }
+                        }
+                        let nq = op.qubits.len();
+                        if (1..=3).contains(&nq) {
+                            for &q in op.qubits.iter() {
+                                cs.expand(q);
+                            }
+                            let mut mapped = op.clone();
+                            for i in 0..nq {
+                                mapped.qubits[i] = cs.pos[op.qubits[i]];
+                            }
+                            let gate_u = gate_mat.as_ref().expect("gate matrix precomputed");
+                            let use_par_gate =
+                                cs.amps.len() >= Self::PARALLEL_THRESHOLD && threads > 1;
+                            Self::apply_gate_inplace(
+                                cs.amps.as_mut_slice(),
+                                &mapped,
+                                gate_u,
+                                use_par_gate,
+                            );
+                        }
+                    }
+                }
+            }
+            cs.sample_string(n, &mut rng)
+        };
+
+        let keys: Vec<String> = if shots > 1 && threads > 1 {
             use rayon::prelude::*;
             (0..shots as u64).into_par_iter().map(run_shot).collect()
         } else {
