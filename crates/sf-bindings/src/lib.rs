@@ -2532,24 +2532,176 @@ impl PyQECCode {
 // QEC Decoder Bindings
 // ═══════════════════════════════════════════════════════════
 
+fn correction_to_py(correction: sf_qec::decoders::Correction) -> Vec<(usize, String)> {
+    correction
+        .corrections
+        .into_iter()
+        .map(|(q, t)| {
+            let type_str = match t {
+                sf_qec::decoders::CorrectionType::X => "X",
+                sf_qec::decoders::CorrectionType::Y => "Y",
+                sf_qec::decoders::CorrectionType::Z => "Z",
+            };
+            (q, type_str.to_string())
+        })
+        .collect()
+}
+
+/// Decode a 2-D uint8 syndrome array into a dense (shots, n_data) uint8
+/// correction matrix. Returns the shot indices the native decoder could not
+/// handle so the Python wrapper can fall back for only those shots.
+fn decode_batch_dense_from_native_impl<'py>(
+    py: Python<'py>,
+    native: &sf_qec::native::NativeDecoder,
+    syndromes: numpy::PyReadonlyArray2<'py, u8>,
+    erasures: &[usize],
+) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>)> {
+    let view = syndromes.as_array();
+    let (shots, cols) = view.dim();
+    let n_data = native.n_data();
+    let mut dense = vec![0u8; shots * n_data];
+    let mut failed = Vec::new();
+    let owned;
+    let flat: &[u8] = match view.as_slice() {
+        Some(slice) => slice,
+        None => {
+            owned = view.iter().copied().collect::<Vec<u8>>();
+            &owned
+        }
+    };
+    let erasure_opt = if erasures.is_empty() {
+        None
+    } else {
+        Some(erasures)
+    };
+    native
+        .decode_batch_dense_into(flat, shots, cols, erasure_opt, &mut dense, &mut failed)
+        .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("dense batch shape mismatch"))?;
+    let arr = numpy::PyArray1::from_vec(py, dense).reshape([shots, n_data])?;
+    Ok((arr, failed))
+}
+
+/// Decode a 2-D uint8 syndrome array into a dense (shots, n_data) uint8
+/// correction matrix. Returns the shot indices the native decoder could not
+/// handle so the Python wrapper can fall back for only those shots.
+fn decode_batch_dense_from_native<'py>(
+    py: Python<'py>,
+    native: &sf_qec::native::NativeDecoder,
+    syndromes: numpy::PyReadonlyArray2<'py, u8>,
+) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>)> {
+    decode_batch_dense_from_native_impl(py, native, syndromes, &[])
+}
+
+/// Dense batch decoding with a fixed known-location erasure set.
+fn decode_batch_dense_from_native_with_erasures<'py>(
+    py: Python<'py>,
+    native: &sf_qec::native::NativeDecoder,
+    syndromes: numpy::PyReadonlyArray2<'py, u8>,
+    erasures: Vec<usize>,
+) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>)> {
+    decode_batch_dense_from_native_impl(py, native, syndromes, &erasures)
+}
+
+/// Dense batch decoding with per-shot varying erasure masks. Each mask is
+/// validated against `n_data` and deduplicated; returns
+/// ``(corrections, failed_shots, unique_erasure_count)``.
+fn decode_batch_dense_from_native_with_per_shot_erasures<'py>(
+    py: Python<'py>,
+    native: &sf_qec::native::NativeDecoder,
+    syndromes: numpy::PyReadonlyArray2<'py, u8>,
+    erasures: Vec<Vec<i64>>,
+) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>, usize)> {
+    let n_data = native.n_data();
+    let mut masks: Vec<Vec<usize>> = Vec::with_capacity(erasures.len());
+    let mut total_erasures = 0usize;
+    for mask in erasures {
+        let mut normalized = Vec::with_capacity(mask.len());
+        for q in mask {
+            if q < 0 || (q as usize) >= n_data {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "erasure index {q} out of range for n_data={n_data}"
+                )));
+            }
+            normalized.push(q as usize);
+        }
+        normalized.sort_unstable();
+        normalized.dedup();
+        total_erasures += normalized.len();
+        masks.push(normalized);
+    }
+    let view = syndromes.as_array();
+    let (shots, cols) = view.dim();
+    let mut dense = vec![0u8; shots * n_data];
+    let mut failed = Vec::new();
+    let owned;
+    let flat: &[u8] = match view.as_slice() {
+        Some(slice) => slice,
+        None => {
+            owned = view.iter().copied().collect::<Vec<u8>>();
+            &owned
+        }
+    };
+    native
+        .decode_batch_dense_per_shot_erasures_into(
+            flat,
+            shots,
+            cols,
+            &masks,
+            &mut dense,
+            &mut failed,
+        )
+        .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("dense batch shape mismatch"))?;
+    let arr = numpy::PyArray1::from_vec(py, dense).reshape([shots, n_data])?;
+    Ok((arr, failed, total_erasures))
+}
+
 #[pyclass(name = "MWPMDecoder")]
 pub struct PyMWPMDecoder {
     inner: sf_qec::decoders::MWPMDecoder,
+    native: sf_qec::native::NativeDecoder,
 }
 
 #[pymethods]
 impl PyMWPMDecoder {
     #[new]
-    fn new(n_data: usize, syndrome_qubit_map: Vec<Vec<usize>>) -> Self {
-        PyMWPMDecoder {
+    #[pyo3(signature = (n_data, syndrome_qubit_map, weights=None))]
+    fn new(
+        n_data: usize,
+        syndrome_qubit_map: Vec<Vec<usize>>,
+        weights: Option<Vec<f64>>,
+    ) -> PyResult<Self> {
+        let native = match weights {
+            Some(ws) => sf_qec::native::NativeDecoder::new_weighted(
+                n_data,
+                syndrome_qubit_map.clone(),
+                sf_qec::native::NativeMode::Mwpm,
+                &ws,
+            )
+            .ok_or_else(|| {
+                pyo3::exceptions::PyValueError::new_err(
+                    "weights must have length n_data and contain finite non-negative values",
+                )
+            })?,
+            None => sf_qec::native::NativeDecoder::new(
+                n_data,
+                syndrome_qubit_map.clone(),
+                sf_qec::native::NativeMode::Mwpm,
+            ),
+        };
+        Ok(PyMWPMDecoder {
             inner: sf_qec::decoders::MWPMDecoder::new(n_data, syndrome_qubit_map),
-        }
+            native,
+        })
     }
 
     #[staticmethod]
     fn for_repetition(n: usize) -> Self {
         PyMWPMDecoder {
             inner: sf_qec::decoders::MWPMDecoder::for_repetition(n),
+            native: sf_qec::native::NativeDecoder::for_repetition(
+                n,
+                sf_qec::native::NativeMode::Mwpm,
+            ),
         }
     }
 
@@ -2568,19 +2720,127 @@ impl PyMWPMDecoder {
             })
             .collect()
     }
+
+    /// General-graph native decoder; ``None`` when the map is unsupported.
+    fn decode_native(&self, syndrome: Vec<u8>) -> Option<Vec<(usize, String)>> {
+        self.native.decode(&syndrome).map(correction_to_py)
+    }
+
+    /// Fast single-shot decode from a 1-D uint8 array returning qubit indices.
+    fn decode_native_qubits_u8(&self, syndrome: numpy::PyReadonlyArray1<u8>) -> Option<Vec<usize>> {
+        let view = syndrome.as_array();
+        match view.as_slice() {
+            Some(slice) => self.native.decode_qubits(slice),
+            None => {
+                let owned: Vec<u8> = view.iter().copied().collect();
+                self.native.decode_qubits(&owned)
+            }
+        }
+    }
+
+    /// Fast single-shot decode with erasures from a 1-D uint8 array.
+    fn decode_native_qubits_with_erasures_u8(
+        &self,
+        syndrome: numpy::PyReadonlyArray1<u8>,
+        erasures: Vec<usize>,
+    ) -> Option<Vec<usize>> {
+        let view = syndrome.as_array();
+        match view.as_slice() {
+            Some(slice) => self.native.decode_qubits_with_erasures(slice, &erasures),
+            None => {
+                let owned: Vec<u8> = view.iter().copied().collect();
+                self.native.decode_qubits_with_erasures(&owned, &erasures)
+            }
+        }
+    }
+
+    /// Batch version of ``decode_native``; one ``None`` entry per failed shot.
+    fn decode_batch_native(&self, syndromes: Vec<Vec<u8>>) -> Vec<Option<Vec<(usize, String)>>> {
+        syndromes
+            .iter()
+            .map(|s| self.native.decode(s).map(correction_to_py))
+            .collect()
+    }
+
+    /// Dense batch decoding from a 2-D uint8 array; returns
+    /// ``(corrections, failed_shots)`` where corrections is (shots, n_data) uint8.
+    fn decode_batch_dense_native<'py>(
+        &self,
+        py: Python<'py>,
+        syndromes: numpy::PyReadonlyArray2<'py, u8>,
+    ) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>)> {
+        decode_batch_dense_from_native(py, &self.native, syndromes)
+    }
+
+    /// Dense batch decoding with a fixed erasure set from a 2-D uint8 array.
+    fn decode_batch_dense_native_with_erasures<'py>(
+        &self,
+        py: Python<'py>,
+        syndromes: numpy::PyReadonlyArray2<'py, u8>,
+        erasures: Vec<usize>,
+    ) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>)> {
+        decode_batch_dense_from_native_with_erasures(py, &self.native, syndromes, erasures)
+    }
+
+    /// Dense batch decoding with per-shot varying erasure masks from a 2-D
+    /// uint8 array; returns ``(corrections, failed_shots, unique_erasure_count)``.
+    fn decode_batch_dense_native_with_per_shot_erasures<'py>(
+        &self,
+        py: Python<'py>,
+        syndromes: numpy::PyReadonlyArray2<'py, u8>,
+        erasures: Vec<Vec<i64>>,
+    ) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>, usize)> {
+        decode_batch_dense_from_native_with_per_shot_erasures(py, &self.native, syndromes, erasures)
+    }
+
+    /// General-graph native decoder with known-location erasures.
+    fn decode_native_with_erasures(
+        &self,
+        syndrome: Vec<u8>,
+        erasures: Vec<usize>,
+    ) -> Option<Vec<(usize, String)>> {
+        self.native
+            .decode_with_erasures(&syndrome, &erasures)
+            .map(correction_to_py)
+    }
+
+    /// Batch version of ``decode_native_with_erasures``.
+    fn decode_batch_native_with_erasures(
+        &self,
+        syndromes: Vec<Vec<u8>>,
+        erasures: Vec<Vec<usize>>,
+    ) -> Vec<Option<Vec<(usize, String)>>> {
+        self.native
+            .decode_batch_with_erasures(&syndromes, &erasures)
+            .into_iter()
+            .map(|c| c.map(correction_to_py))
+            .collect()
+    }
+
+    /// Whether per-qubit edge weights were supplied at construction.
+    fn has_weights(&self) -> bool {
+        self.native.has_weights()
+    }
 }
 
 #[pyclass(name = "UnionFindDecoder")]
 pub struct PyUnionFindDecoder {
     inner: sf_qec::decoders::UnionFindDecoder,
+    native: sf_qec::native::NativeDecoder,
 }
 
 #[pymethods]
 impl PyUnionFindDecoder {
     #[new]
     fn new(n_data: usize, syndrome_qubit_map: Vec<Vec<usize>>) -> Self {
+        let native = sf_qec::native::NativeDecoder::new(
+            n_data,
+            syndrome_qubit_map.clone(),
+            sf_qec::native::NativeMode::UnionFind,
+        );
         PyUnionFindDecoder {
             inner: sf_qec::decoders::UnionFindDecoder::new(n_data, syndrome_qubit_map),
+            native,
         }
     }
 
@@ -2588,6 +2848,10 @@ impl PyUnionFindDecoder {
     fn for_repetition(n: usize) -> Self {
         PyUnionFindDecoder {
             inner: sf_qec::decoders::UnionFindDecoder::for_repetition(n),
+            native: sf_qec::native::NativeDecoder::for_repetition(
+                n,
+                sf_qec::native::NativeMode::UnionFind,
+            ),
         }
     }
 
@@ -2605,6 +2869,230 @@ impl PyUnionFindDecoder {
                 (q, type_str.to_string())
             })
             .collect()
+    }
+
+    /// General-graph native decoder; ``None`` when the map is unsupported.
+    fn decode_native(&self, syndrome: Vec<u8>) -> Option<Vec<(usize, String)>> {
+        self.native.decode(&syndrome).map(correction_to_py)
+    }
+
+    /// Fast single-shot decode from a 1-D uint8 array returning qubit indices.
+    fn decode_native_qubits_u8(&self, syndrome: numpy::PyReadonlyArray1<u8>) -> Option<Vec<usize>> {
+        let view = syndrome.as_array();
+        match view.as_slice() {
+            Some(slice) => self.native.decode_qubits(slice),
+            None => {
+                let owned: Vec<u8> = view.iter().copied().collect();
+                self.native.decode_qubits(&owned)
+            }
+        }
+    }
+
+    /// Fast single-shot decode with erasures from a 1-D uint8 array.
+    fn decode_native_qubits_with_erasures_u8(
+        &self,
+        syndrome: numpy::PyReadonlyArray1<u8>,
+        erasures: Vec<usize>,
+    ) -> Option<Vec<usize>> {
+        let view = syndrome.as_array();
+        match view.as_slice() {
+            Some(slice) => self.native.decode_qubits_with_erasures(slice, &erasures),
+            None => {
+                let owned: Vec<u8> = view.iter().copied().collect();
+                self.native.decode_qubits_with_erasures(&owned, &erasures)
+            }
+        }
+    }
+
+    /// Batch version of ``decode_native``; one ``None`` entry per failed shot.
+    fn decode_batch_native(&self, syndromes: Vec<Vec<u8>>) -> Vec<Option<Vec<(usize, String)>>> {
+        syndromes
+            .iter()
+            .map(|s| self.native.decode(s).map(correction_to_py))
+            .collect()
+    }
+
+    /// Dense batch decoding from a 2-D uint8 array; returns
+    /// ``(corrections, failed_shots)`` where corrections is (shots, n_data) uint8.
+    fn decode_batch_dense_native<'py>(
+        &self,
+        py: Python<'py>,
+        syndromes: numpy::PyReadonlyArray2<'py, u8>,
+    ) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>)> {
+        decode_batch_dense_from_native(py, &self.native, syndromes)
+    }
+
+    /// Dense batch decoding with a fixed erasure set from a 2-D uint8 array.
+    fn decode_batch_dense_native_with_erasures<'py>(
+        &self,
+        py: Python<'py>,
+        syndromes: numpy::PyReadonlyArray2<'py, u8>,
+        erasures: Vec<usize>,
+    ) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>)> {
+        decode_batch_dense_from_native_with_erasures(py, &self.native, syndromes, erasures)
+    }
+
+    /// Dense batch decoding with per-shot varying erasure masks from a 2-D
+    /// uint8 array; returns ``(corrections, failed_shots, unique_erasure_count)``.
+    fn decode_batch_dense_native_with_per_shot_erasures<'py>(
+        &self,
+        py: Python<'py>,
+        syndromes: numpy::PyReadonlyArray2<'py, u8>,
+        erasures: Vec<Vec<i64>>,
+    ) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>, usize)> {
+        decode_batch_dense_from_native_with_per_shot_erasures(py, &self.native, syndromes, erasures)
+    }
+
+    /// General-graph native decoder with known-location erasures.
+    fn decode_native_with_erasures(
+        &self,
+        syndrome: Vec<u8>,
+        erasures: Vec<usize>,
+    ) -> Option<Vec<(usize, String)>> {
+        self.native
+            .decode_with_erasures(&syndrome, &erasures)
+            .map(correction_to_py)
+    }
+
+    /// Batch version of ``decode_native_with_erasures``.
+    fn decode_batch_native_with_erasures(
+        &self,
+        syndromes: Vec<Vec<u8>>,
+        erasures: Vec<Vec<usize>>,
+    ) -> Vec<Option<Vec<(usize, String)>>> {
+        self.native
+            .decode_batch_with_erasures(&syndromes, &erasures)
+            .into_iter()
+            .map(|c| c.map(correction_to_py))
+            .collect()
+    }
+
+    /// Whether per-qubit edge weights were supplied at construction.
+    fn has_weights(&self) -> bool {
+        self.native.has_weights()
+    }
+}
+
+// ═══════════════════════════════════════════════════════════
+// Detector Graph (Circuit-Level DEM) Decoder Binding
+// ═══════════════════════════════════════════════════════════
+
+#[pyclass(name = "DetectorGraphDecoder")]
+pub struct PyDetectorGraphDecoder {
+    inner: sf_qec::detector_graph::DetectorGraphDecoder,
+}
+
+#[pymethods]
+impl PyDetectorGraphDecoder {
+    #[new]
+    fn new(
+        n_detectors: usize,
+        n_observables: usize,
+        edge_u: Vec<usize>,
+        edge_v: Vec<usize>,
+        edge_weights: Vec<f64>,
+        edge_observables: Vec<u64>,
+    ) -> PyResult<Self> {
+        let inner = sf_qec::detector_graph::DetectorGraphDecoder::new(
+            n_detectors,
+            n_observables,
+            &edge_u,
+            &edge_v,
+            &edge_weights,
+            &edge_observables,
+        )
+        .ok_or_else(|| {
+            pyo3::exceptions::PyValueError::new_err(
+                "invalid detector graph: check array lengths, endpoints (0 <= u < n_detectors, u < v <= n_detectors), finite non-negative weights and observable masks",
+            )
+        })?;
+        Ok(PyDetectorGraphDecoder { inner })
+    }
+
+    /// Fast native parser for an (unflattened) Stim DEM text dump.
+    /// Returns ``(decoder, error_instructions, components,
+    /// zero_detector_components, merged_groups, edges)`` or ``None`` when the
+    /// caller should use the exact legacy Python validation path.
+    #[staticmethod]
+    fn from_dem_text(
+        n_detectors: usize,
+        n_observables: usize,
+        text: &str,
+    ) -> Option<(Self, usize, usize, usize, usize, usize)> {
+        let (inner, stats) = sf_qec::detector_graph::DetectorGraphDecoder::from_dem_text(
+            n_detectors,
+            n_observables,
+            text,
+        )?;
+        Some((
+            PyDetectorGraphDecoder { inner },
+            stats.error_instructions,
+            stats.components,
+            stats.zero_detector_components,
+            stats.merged_groups,
+            stats.edges,
+        ))
+    }
+
+    #[getter]
+    fn n_detectors(&self) -> usize {
+        self.inner.n_detectors()
+    }
+
+    #[getter]
+    fn n_observables(&self) -> usize {
+        self.inner.n_observables()
+    }
+
+    #[getter]
+    fn n_edges(&self) -> usize {
+        self.inner.n_edges()
+    }
+
+    /// Decode one detector syndrome into a predicted observable bit mask.
+    fn decode(&self, syndrome: Vec<u8>) -> Option<u64> {
+        self.inner.decode(&syndrome)
+    }
+
+    /// Decode a list of detector syndromes; one ``None`` entry per failed shot.
+    fn decode_batch(&self, syndromes: Vec<Vec<u8>>) -> Vec<Option<u64>> {
+        self.inner.decode_batch(&syndromes)
+    }
+
+    /// Dense batch decoding from a 2-D uint8 detector array of shape
+    /// ``(shots, n_detectors)``. Returns ``(observables, failed_shots)`` where
+    /// observables is a ``(shots, n_observables)`` uint8 array.
+    fn decode_batch_dense_observables<'py>(
+        &self,
+        py: Python<'py>,
+        detectors: numpy::PyReadonlyArray2<'py, u8>,
+    ) -> PyResult<(Bound<'py, numpy::PyArray2<u8>>, Vec<usize>)> {
+        let view = detectors.as_array();
+        let (shots, cols) = view.dim();
+        let n_det = self.inner.n_detectors();
+        let n_obs = self.inner.n_observables();
+        if cols != n_det {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "detector array has {cols} columns, expected {n_det}"
+            )));
+        }
+        let owned;
+        let flat: &[u8] = match view.as_slice() {
+            Some(slice) => slice,
+            None => {
+                owned = view.iter().copied().collect::<Vec<u8>>();
+                &owned
+            }
+        };
+        let mut out = vec![0u8; shots * n_obs];
+        let mut failed = Vec::new();
+        self.inner
+            .decode_flat_batch_dense_into(flat, shots, &mut out, &mut failed)
+            .ok_or_else(|| {
+                pyo3::exceptions::PyValueError::new_err("detector array shape mismatch")
+            })?;
+        let arr = numpy::PyArray1::from_vec(py, out).reshape([shots, n_obs])?;
+        Ok((arr, failed))
     }
 }
 
@@ -3085,6 +3573,7 @@ fn _sf_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyQECCode>()?;
     m.add_class::<PyMWPMDecoder>()?;
     m.add_class::<PyUnionFindDecoder>()?;
+    m.add_class::<PyDetectorGraphDecoder>()?;
 
     // GPU availability check and diagnostics
     m.add_function(wrap_pyfunction!(gpu_available, m)?)?;
