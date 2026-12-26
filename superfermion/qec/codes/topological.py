@@ -130,6 +130,111 @@ class SurfaceCode2D:
             c.measure(anc, idx)
         return c
 
+
+class RotatedSurfaceCode:
+    """Rotated planar surface code on a ``d x d`` grid of data qubits.
+
+    This is the standard rotated surface-code patch: unlike
+    :class:`SurfaceCode2D` (which is the distance-d generalization of Shor's
+    code), it is a genuine planar topological code with ``[[d*d, 1, d]]``
+    parameters for every integer distance ``d >= 2`` (both odd distances
+    ``d >= 3`` and even distances ``d >= 2``).
+
+    Layout: data qubits are ``q(r, c) = r*d + c`` for ``r, c in 0..d-1``.
+
+    * Bulk checks: ``(d-1)**2`` weight-4 plaquettes on the corners of every
+      unit cell, X when ``(r + c) % 2 == 0`` and Z otherwise.
+    * X boundary checks: weight-2 checks on the top and bottom edges of
+      Z-coloured boundary plaquettes.
+    * Z boundary checks: weight-2 checks on the left and right edges of
+      X-coloured boundary plaquettes.
+
+    For odd ``d`` the two sectors have the same number of checks,
+    ``(d*d - 1) // 2`` each, and both ranks equal that count. For even ``d``
+    the bulk plaquette count ``(d-1)**2`` is odd, so the X sector carries one
+    more bulk face than the Z sector and the boundary weight-2 checks balance
+    the ranks differently (for ``d = 2``: one X check and two Z checks). The
+    total check count is still ``d*d - 1``, the sectors commute, and
+    ``n - rank(H_X) - rank(H_Z) == 1`` so ``k = 1`` in both cases. Both
+    distances equal ``d``; minimal logical representatives are any full row
+    (logical Z) or any full column (logical X).
+
+    ``build()`` measures the checks with one ancilla per check, X sector
+    first then Z sector.
+    """
+
+    def __init__(self, distance=3):
+        valid_distance = (
+            isinstance(distance, int)
+            and not isinstance(distance, bool)
+            and distance >= 2
+        )
+        if not valid_distance:
+            raise ValueError(
+                f"RotatedSurfaceCode needs an integer distance >= 2, got {distance}."
+            )
+        self.d = distance
+        self.distance = distance
+        self.n_data = distance**2
+        self.n_ancilla = distance**2 - 1
+
+    def stabilizers(self):
+        """``(x_checks, z_checks)`` for the rotated planar patch.
+
+        Each entry is a list of *data* qubit indices. The two sectors have
+        the same length, ``(d*d - 1) // 2``.
+        """
+        d = self.d
+
+        def q(r, c):
+            return r * d + c
+
+        x_checks, z_checks = [], []
+        for r in range(d - 1):
+            for c in range(d - 1):
+                face = [q(r, c), q(r, c + 1), q(r + 1, c), q(r + 1, c + 1)]
+                (x_checks if (r + c) % 2 == 0 else z_checks).append(face)
+
+        # X-type weight-2 checks on top/bottom edges of Z-coloured boundary
+        # faces. Written by face colour instead of a fixed parity step so the
+        # same rule works for odd and even distances (for even d the parity of
+        # d - 2 flips relative to the odd case, which swaps the boundary
+        # edges that carry weight-2 checks).
+        for c in range(d - 1):
+            if (0 + c) % 2 == 1:  # Z-coloured face (0, c)
+                x_checks.append([q(0, c), q(0, c + 1)])
+        for c in range(d - 1):
+            if ((d - 2) + c) % 2 == 1:  # Z-coloured face (d - 2, c)
+                x_checks.append([q(d - 1, c), q(d - 1, c + 1)])
+
+        # Z-type weight-2 checks on left/right edges of X-coloured boundary faces.
+        for r in range(d - 1):
+            if (r + 0) % 2 == 0:  # X-coloured face (r, 0)
+                z_checks.append([q(r, 0), q(r + 1, 0)])
+        for r in range(d - 1):
+            if (r + (d - 2)) % 2 == 0:  # X-coloured face (r, d - 2)
+                z_checks.append([q(r, d - 1), q(r + 1, d - 1)])
+
+        return x_checks, z_checks
+
+    def logical_operators(self):
+        """``(x_logicals, z_logicals)`` — one weight-d representative each.
+
+        ``z_logicals[0]`` is the top row and ``x_logicals[0]`` is the left
+        column; they anticommute on the single qubit ``q(0, 0)`` and each
+        commutes with the opposite-sector stabilizers. The same representatives
+        are valid for both odd and even distances.
+        """
+        d = self.d
+        x_logicals = [[r * d for r in range(d)]]
+        z_logicals = [[c for c in range(d)]]
+        return x_logicals, z_logicals
+
+    def build(self) -> sf.Circuit:
+        x_checks, z_checks = self.stabilizers()
+        return _syndrome_circuit(self.n_data, x_checks, z_checks)
+
+
 class HypercubeCode4D:
     """CSS code on the sixteen vertices of the ``2 x 2 x 2 x 2`` hypercube.
 
@@ -212,6 +317,28 @@ class ToricCode2D:
                 # plaquette (i, j) touches bottom/top horizontal and left/right vertical
                 z_checks.append([h(i, j), h(i + 1, j), v(i, j), v(i, j + 1)])
         return x_checks, z_checks
+
+    def logical_operators(self):
+        """``(x_logicals, z_logicals)`` — two weight-L loops per sector.
+
+        The torus has ``k = 2`` logical qubits. ``z_logicals[0]`` is the
+        horizontal loop ``h(0, j)`` and ``z_logicals[1]`` the vertical loop
+        ``v(i, 0)``; ``x_logicals[0]`` is the horizontal-edge column
+        ``h(i, 0)`` and ``x_logicals[1]`` the vertical-edge row ``v(0, j)``.
+        ``x_logicals[i]`` anticommutes with ``z_logicals[i]`` and commutes
+        with the other pair.
+        """
+        L = self.size
+        n_h = L * L
+        x_logicals = [
+            [i * L for i in range(L)],
+            [n_h + j for j in range(L)],
+        ]
+        z_logicals = [
+            [j for j in range(L)],
+            [n_h + i * L for i in range(L)],
+        ]
+        return x_logicals, z_logicals
 
     def build(self) -> sf.Circuit:
         # The previous body allocated the qubits and returned immediately, so

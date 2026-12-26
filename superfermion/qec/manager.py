@@ -7,7 +7,10 @@ import numpy as np
 
 import superfermion as sf
 from .codes.linear import RepetitionCode, ShorCode, SteaneCode, BaconShorCode, GenericCSSCode
-from .codes.topological import SurfaceCode2D, HypercubeCode4D, ToricCode2D, ColorCode, HoneycombCode
+from .codes.topological import (
+    SurfaceCode2D, RotatedSurfaceCode, HypercubeCode4D, ToricCode2D,
+    ColorCode, HoneycombCode,
+)
 from .decoders import MWPMDecoder, UnionFindDecoder, BPOSD_Decoder, NeuralDecoder
 
 
@@ -105,6 +108,7 @@ class QECManager:
             "bacon_shor": BaconShorCode,
             "css_generic": GenericCSSCode,
             "surface_2d": SurfaceCode2D,
+            "rotated_surface": RotatedSurfaceCode,
             "hypercube_4d": HypercubeCode4D,
             "toric_2d": ToricCode2D,
             "color_code": ColorCode,

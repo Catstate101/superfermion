@@ -9,9 +9,11 @@ from superfermion._lazy import LazyModule
 
 __all__ = [
     "RepetitionCode", "ShorCode", "SteaneCode", "BaconShorCode", "GenericCSSCode",
-    "SurfaceCode2D", "HypercubeCode4D", "ToricCode2D", "ColorCode", "HoneycombCode",
+    "SurfaceCode2D", "RotatedSurfaceCode", "HypercubeCode4D", "ToricCode2D",
+    "ColorCode", "HoneycombCode",
     "QECManager",
     "MWPMDecoder", "UnionFindDecoder", "BPOSD_Decoder", "NeuralDecoder",
+    "CSSDecoder", "DetectorErrorModelDecoder",
 ]
 
 _LAZY_ATTRS = {
@@ -21,6 +23,7 @@ _LAZY_ATTRS = {
     "BaconShorCode":     "superfermion.qec.codes.linear",
     "GenericCSSCode":    "superfermion.qec.codes.linear",
     "SurfaceCode2D":     "superfermion.qec.codes.topological",
+    "RotatedSurfaceCode": "superfermion.qec.codes.topological",
     "HypercubeCode4D":   "superfermion.qec.codes.topological",
     "ToricCode2D":       "superfermion.qec.codes.topological",
     "ColorCode":         "superfermion.qec.codes.topological",
@@ -30,6 +33,8 @@ _LAZY_ATTRS = {
     "UnionFindDecoder":  "superfermion.qec.decoders",
     "BPOSD_Decoder":     "superfermion.qec.decoders",
     "NeuralDecoder":     "superfermion.qec.decoders",
+    "CSSDecoder":        "superfermion.qec.decoders",
+    "DetectorErrorModelDecoder": "superfermion.qec.decoders",
 }
 
 # Replace module type so __getattr__ / __dir__ are handled by LazyModule

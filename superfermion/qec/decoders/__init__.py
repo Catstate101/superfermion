@@ -6,7 +6,8 @@ import itertools
 import logging
 import math
 import warnings
-from typing import Dict, Any, List, Optional, Tuple, Callable, Union
+from functools import cached_property
+from typing import Dict, Any, List, Optional, Tuple, Callable, Union, Sequence
 import superfermion as sf
 import numpy as np
 
@@ -16,6 +17,11 @@ try:
     _HAS_RUST_DECODERS = True
 except ImportError:
     _HAS_RUST_DECODERS = False
+
+try:
+    from superfermion._sf_core import DetectorGraphDecoder as RustDetectorGraph
+except ImportError:  # older extension without the circuit-level decoder
+    RustDetectorGraph = None
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +88,82 @@ def _validate_correction(
             correction_vec[q] = 1
     computed = (H @ correction_vec) % 2
     return bool(np.array_equal(computed, syndrome.flatten()))
+
+
+def _normalize_weights(weights: Any, n_data: int) -> Optional[np.ndarray]:
+    """Validate optional per-data-qubit edge costs (non-negative, finite)."""
+    if weights is None:
+        return None
+    arr = np.asarray(weights, dtype=np.float64).ravel()
+    if arr.size != n_data:
+        raise ValueError(f"weights must have length {n_data}, got {arr.size}")
+    if not np.all(np.isfinite(arr)) or np.any(arr < 0.0):
+        raise ValueError("weights must be finite and non-negative")
+    return arr
+
+
+def _normalize_erasures(erasures: Any, n_data: int) -> List[int]:
+    """Validate a known-location erasure set as unique data-qubit indices."""
+    if erasures is None:
+        return []
+    # Fast path for the common Python list/tuple of ints: avoids building a
+    # temporary NumPy array on every single-shot decode.
+    if isinstance(erasures, (list, tuple)):
+        out: List[int] = []
+        seen = set()
+        ok = True
+        for item in erasures:
+            if isinstance(item, bool) or not isinstance(item, (int, np.integer)):
+                ok = False
+                break
+            q = int(item)
+            if q < 0 or q >= n_data:
+                raise ValueError(
+                    f"erasure index {q} out of range for n_data={n_data}"
+                )
+            if q not in seen:
+                seen.add(q)
+                out.append(q)
+        if ok:
+            return out
+    flat = np.asarray(erasures, dtype=np.int64).ravel()
+    out = []
+    seen = set()
+    for raw in flat.tolist():
+        q = int(raw)
+        if q < 0 or q >= n_data:
+            raise ValueError(
+                f"erasure index {q} out of range for n_data={n_data}"
+            )
+        if q not in seen:
+            seen.add(q)
+            out.append(q)
+    return out
+
+
+def _normalize_batch_erasures(
+    erasures: Any, n_shots: int, n_data: int
+) -> Optional[List[List[int]]]:
+    """Normalize batch erasures: ``None``, one fixed mask, or one per shot."""
+    if erasures is None:
+        return None
+    seq = list(erasures)
+    if not seq:
+        return None
+    if all(
+        isinstance(e, (int, np.integer)) and not isinstance(e, bool)
+        for e in seq
+    ):
+        fixed = _normalize_erasures(seq, n_data)
+        return None if not fixed else [fixed for _ in range(n_shots)]
+    if len(seq) != n_shots:
+        raise ValueError(
+            f"erasures must have one entry per shot ({n_shots}), got {len(seq)}"
+        )
+    masks = [_normalize_erasures(e, n_data) for e in seq]
+    if not any(masks):
+        return None
+    return masks
 
 
 def _bposd_fallback(
@@ -358,6 +440,429 @@ def _decode_with_rust(
     return result, info
 
 
+def _native_syndrome_u8(syndrome: Any) -> Optional[np.ndarray]:
+    """Return a contiguous 1-D uint8 array for the fast native binding."""
+    if (
+        isinstance(syndrome, np.ndarray)
+        and syndrome.dtype == np.uint8
+        and syndrome.ndim == 1
+        and syndrome.flags.c_contiguous
+    ):
+        return syndrome
+    try:
+        arr = np.asarray(syndrome)
+        if arr.dtype == np.uint8:
+            return np.ascontiguousarray(arr).ravel()
+        return np.asarray(arr, dtype=np.int32).astype(np.uint8).ravel()
+    except Exception:
+        return None
+
+
+def _decode_with_native_fast(
+    inner: Any,
+    syndrome: Any,
+    n_data: int,
+    name: str,
+    engine: str,
+    erasure_list: List[int],
+) -> Optional[Tuple[List[Tuple[int, str]], Dict[str, Any]]]:
+    """Fast native path: no Python per-bit conversion or extra validation.
+
+    The native decoders certify syndrome validity internally (path toggling for
+    graphlike MWPM and GF(2) verification for Union-Find/hypergraph), so a
+    non-``None`` result is already a valid correction. Any native failure or
+    exception returns ``None`` and the legacy fallback pipeline runs unchanged.
+    """
+    if inner is None:
+        return None
+    syn_arr = _native_syndrome_u8(syndrome)
+    if syn_arr is None:
+        return None
+    try:
+        if erasure_list:
+            fn = getattr(inner, "decode_native_qubits_with_erasures_u8", None)
+            if fn is None:
+                return None
+            qubits = fn(syn_arr, erasure_list)
+        else:
+            fn = getattr(inner, "decode_native_qubits_u8", None)
+            if fn is None:
+                return None
+            qubits = fn(syn_arr)
+    except Exception:
+        return None
+    if qubits is None:
+        return None
+    result = [(q, "X") for q in qubits]
+    info: Dict[str, Any] = {
+        "decoder": name,
+        "backend": "rust",
+        "engine": engine,
+        "syndrome_valid": True,
+        "fallback_used": False,
+        "fallback_error": None,
+        "minimized": True,
+        "weight": len(result),
+    }
+    if erasure_list:
+        info["erasures"] = len(erasure_list)
+    return result, info
+
+
+def _decode_with_native(
+    inner: Any,
+    H: np.ndarray,
+    s: np.ndarray,
+    n_data: int,
+    name: str,
+    engine: str,
+    erasures: Optional[Sequence[int]] = None,
+) -> Optional[Tuple[List[Tuple[int, str]], Dict[str, Any]]]:
+    """Try the additive Rust general-graph decoder before the legacy path.
+
+    Returns ``None`` when the extension predates ``decode_native`` or when the
+    map/syndrome is outside the native engine; the legacy ``_decode_with_rust``
+    pipeline (including its BP+OSD fallback) then runs unchanged.
+    """
+    if inner is None or not hasattr(inner, "decode_native"):
+        return None
+    erasure_list = [int(q) for q in erasures] if erasures else []
+    try:
+        if erasure_list and hasattr(inner, "decode_native_with_erasures"):
+            result = inner.decode_native_with_erasures(
+                [int(x) for x in s], erasure_list
+            )
+        else:
+            result = inner.decode_native([int(x) for x in s])
+    except Exception:
+        return None
+    if result is None:
+        return None
+    result = [(int(q), str(p)) for q, p in result]
+    if not _validate_correction(H, s, result, n_data):
+        return None
+    info: Dict[str, Any] = {
+        "decoder": name,
+        "backend": "rust",
+        "engine": engine,
+        "syndrome_valid": True,
+        "fallback_used": False,
+        "fallback_error": None,
+        "minimized": True,
+        "weight": len(result),
+    }
+    if erasure_list:
+        info["erasures"] = len(erasure_list)
+    return result, info
+
+
+def _decode_batch_generic(
+    decoder: Any, syndromes: Any, erasures: Any = None
+) -> List[List[Tuple[int, str]]]:
+    """Decode a batch of syndromes; uses the Rust batch entry when available."""
+    batch_in = list(syndromes)
+    inner = decoder._inner
+    if not batch_in:
+        return []
+    if erasures is not None:
+        seq = list(erasures)
+        fixed_like = bool(seq) and all(
+            isinstance(e, (int, np.integer)) and not isinstance(e, bool)
+            for e in seq
+        )
+        per_shot_like = (
+            len(seq) == len(batch_in)
+            and all(isinstance(e, (list, tuple)) for e in seq)
+            and any(len(e) for e in seq)
+        )
+        fixed_ready = inner is not None and hasattr(
+            inner, "decode_batch_dense_native_with_erasures"
+        )
+        per_shot_ready = inner is not None and hasattr(
+            inner, "decode_batch_dense_native_with_per_shot_erasures"
+        )
+        if (fixed_like and fixed_ready) or (per_shot_like and per_shot_ready):
+            # Use the native parallel dense batch (already handles both fixed
+            # and per-shot masks) and convert rows back to sparse corrections.
+            dense = _decode_batch_dense_generic(decoder, batch_in, erasures=seq)
+            out = [
+                [(int(q), "X") for q in np.nonzero(row)[0]]
+                for row in dense
+            ]
+            info = dict(decoder.last_info)
+            info["sparse_output"] = True
+            decoder.last_info = info
+            return out
+    masks = _normalize_batch_erasures(erasures, len(batch_in), decoder.n_data)
+    if masks is not None:
+        out = [
+            decoder.decode_with_info(np.asarray(s, dtype=np.int32).ravel(), erasures=m)[0]
+            for s, m in zip(batch_in, masks)
+        ]
+        decoder.last_info = {
+            "decoder": decoder.name,
+            "backend": "rust" if inner is not None else "bposd-fallback",
+            "engine": "native-graph-batch-fallback",
+            "batch_size": len(out),
+            "native_decoded": 0,
+            "erasures": sum(len(m) for m in masks),
+        }
+        return out
+    if inner is not None and hasattr(inner, "decode_batch_native"):
+        arrays = [np.asarray(s, dtype=np.int32).ravel() for s in batch_in]
+        try:
+            raw = inner.decode_batch_native(
+                [np.asarray(arr & 1, dtype=np.uint8).ravel().tolist() for arr in arrays]
+            )
+        except Exception:
+            raw = None
+        if raw is not None:
+            out: List[List[Tuple[int, str]]] = []
+            native_count = 0
+            for arr, res in zip(arrays, raw):
+                if res is not None:
+                    correction = [(int(q), str(p)) for q, p in res]
+                    if _validate_correction(decoder._H, arr, correction, decoder.n_data):
+                        out.append(correction)
+                        native_count += 1
+                        continue
+                out.append(decoder.decode_with_info(arr)[0])
+            decoder.last_info = {
+                "decoder": decoder.name,
+                "backend": "rust",
+                "engine": "native-graph-batch",
+                "batch_size": len(out),
+                "native_decoded": native_count,
+            }
+            return out
+    return [decoder.decode_with_info(s)[0] for s in batch_in]
+
+
+def _decode_batch_dense_generic(
+    decoder: Any, syndromes: Any, erasures: Any = None
+) -> np.ndarray:
+    """Decode a batch into a dense ``(n_shots, n_data)`` uint8 matrix.
+
+    Uses the single-call Rust dense batch binding when available (input is a
+    contiguous uint8 2-D array; one allocation for the output), falling back
+    per shot for unsupported syndromes. Fixed erasure masks stay a single
+    batched native call instead of expanding to one Python list per shot.
+    """
+    arr = np.ascontiguousarray(syndromes, dtype=np.uint8)
+    if arr.ndim == 1:
+        arr = arr.reshape(1, -1) if arr.size else arr.reshape(0, 0)
+    if arr.ndim != 2:
+        raise ValueError("syndromes must be a 1-D or 2-D array")
+    arr = np.ascontiguousarray(arr, dtype=np.uint8)
+    n_shots = int(arr.shape[0])
+    n_data = int(decoder.n_data)
+    if n_shots == 0:
+        decoder.last_info = {
+            "decoder": decoder.name,
+            "backend": "rust",
+            "engine": "native-graph-batch-dense",
+            "batch_size": 0,
+            "native_decoded": 0,
+        }
+        return np.zeros((0, n_data), dtype=np.uint8)
+    fixed: Optional[List[int]] = None
+    masks: Optional[List[List[int]]] = None
+    raw_masks: Optional[List[Any]] = None
+    inner = decoder._inner
+    if erasures is not None:
+        seq = list(erasures)
+        if seq:
+            if all(
+                isinstance(e, (int, np.integer)) and not isinstance(e, bool)
+                for e in seq
+            ):
+                fixed = _normalize_erasures(seq, n_data)
+                if not fixed:
+                    fixed = None
+            else:
+                if len(seq) != n_shots:
+                    raise ValueError(
+                        f"erasures must have one entry per shot ({n_shots}), "
+                        f"got {len(seq)}"
+                    )
+                if (
+                    inner is not None
+                    and hasattr(
+                        inner,
+                        "decode_batch_dense_native_with_per_shot_erasures",
+                    )
+                    and all(isinstance(e, (list, tuple)) for e in seq)
+                    and any(len(e) for e in seq)
+                ):
+                    # Hand raw per-shot masks to the native batch decoder,
+                    # which validates/deduplicates and decodes in parallel
+                    # without a Python per-shot loop.
+                    raw_masks = seq
+                else:
+                    masks = [_normalize_erasures(e, n_data) for e in seq]
+                    if not any(masks):
+                        masks = None
+    if fixed:
+        if inner is not None and hasattr(
+            inner, "decode_batch_dense_native_with_erasures"
+        ):
+            try:
+                dense, failed = inner.decode_batch_dense_native_with_erasures(
+                    arr, fixed
+                )
+            except Exception:
+                dense = None
+                failed = []
+            if dense is not None:
+                out = (
+                    dense
+                    if isinstance(dense, np.ndarray) and dense.dtype == np.uint8
+                    else np.array(dense, dtype=np.uint8)
+                )
+                failed_list = [int(i) for i in failed]
+                for shot in failed_list:
+                    correction, _info = decoder.decode_with_info(
+                        arr[shot], erasures=fixed
+                    )
+                    row = out[shot]
+                    for q, _p in correction:
+                        idx = int(q)
+                        if 0 <= idx < n_data:
+                            row[idx] ^= 1
+                decoder.last_info = {
+                    "decoder": decoder.name,
+                    "backend": "rust",
+                    "engine": "native-graph-batch-dense",
+                    "batch_size": n_shots,
+                    "native_decoded": n_shots - len(failed_list),
+                    "erasures": n_shots * len(fixed),
+                }
+                return out
+        out = np.zeros((n_shots, n_data), dtype=np.uint8)
+        for shot in range(n_shots):
+            correction, _info = decoder.decode_with_info(
+                arr[shot], erasures=fixed
+            )
+            row = out[shot]
+            for q, _p in correction:
+                idx = int(q)
+                if 0 <= idx < n_data:
+                    row[idx] ^= 1
+        decoder.last_info = {
+            "decoder": decoder.name,
+            "backend": "rust",
+            "engine": "native-graph-batch-dense",
+            "batch_size": n_shots,
+            "native_decoded": n_shots,
+            "erasures": n_shots * len(fixed),
+        }
+        return out
+    if raw_masks is not None:
+        try:
+            dense, failed, erasure_count = (
+                inner.decode_batch_dense_native_with_per_shot_erasures(
+                    arr, raw_masks
+                )
+            )
+        except Exception:
+            dense = None
+            failed = []
+            erasure_count = 0
+        if dense is not None:
+            out = (
+                dense
+                if isinstance(dense, np.ndarray) and dense.dtype == np.uint8
+                else np.array(dense, dtype=np.uint8)
+            )
+            failed_list = [int(i) for i in failed]
+            for shot in failed_list:
+                correction, _info = decoder.decode_with_info(
+                    arr[shot],
+                    erasures=_normalize_erasures(raw_masks[shot], n_data),
+                )
+                row = out[shot]
+                for q, _p in correction:
+                    idx = int(q)
+                    if 0 <= idx < n_data:
+                        row[idx] ^= 1
+            decoder.last_info = {
+                "decoder": decoder.name,
+                "backend": "rust",
+                "engine": "native-graph-batch-dense",
+                "batch_size": n_shots,
+                "native_decoded": n_shots - len(failed_list),
+                "erasures": int(erasure_count),
+                "per_shot_erasures": True,
+            }
+            return out
+        masks = [_normalize_erasures(e, n_data) for e in raw_masks]
+        if not any(masks):
+            masks = None
+    if masks is not None:
+        out = np.zeros((n_shots, n_data), dtype=np.uint8)
+        for shot in range(n_shots):
+            correction, _info = decoder.decode_with_info(
+                arr[shot], erasures=masks[shot]
+            )
+            row = out[shot]
+            for q, _p in correction:
+                idx = int(q)
+                if 0 <= idx < n_data:
+                    row[idx] ^= 1
+        decoder.last_info = {
+            "decoder": decoder.name,
+            "backend": "rust" if inner is not None else "bposd-fallback",
+            "engine": "native-graph-batch-dense-fallback",
+            "batch_size": n_shots,
+            "native_decoded": 0,
+            "erasures": sum(len(m) for m in masks),
+        }
+        return out
+    if inner is not None and hasattr(inner, "decode_batch_dense_native"):
+        try:
+            dense, failed = inner.decode_batch_dense_native(arr)
+        except Exception:
+            dense = None
+            failed = []
+        if dense is not None:
+            out = (
+                dense
+                if isinstance(dense, np.ndarray) and dense.dtype == np.uint8
+                else np.array(dense, dtype=np.uint8)
+            )
+            failed_list = [int(i) for i in failed]
+            for shot in failed_list:
+                correction, _info = decoder.decode_with_info(arr[shot])
+                row = out[shot]
+                for q, _p in correction:
+                    idx = int(q)
+                    if 0 <= idx < n_data:
+                        row[idx] ^= 1
+            decoder.last_info = {
+                "decoder": decoder.name,
+                "backend": "rust",
+                "engine": "native-graph-batch-dense",
+                "batch_size": n_shots,
+                "native_decoded": n_shots - len(failed_list),
+            }
+            return out
+    out = np.zeros((n_shots, n_data), dtype=np.uint8)
+    for shot in range(n_shots):
+        correction, _info = decoder.decode_with_info(arr[shot])
+        for q, _p in correction:
+            idx = int(q)
+            if 0 <= idx < n_data:
+                out[shot, idx] ^= 1
+    decoder.last_info = {
+        "decoder": decoder.name,
+        "backend": "rust" if inner is not None else "bposd-fallback",
+        "engine": "native-graph-batch-dense-fallback",
+        "batch_size": n_shots,
+        "native_decoded": 0,
+    }
+    return out
+
+
 # ── Decoder classes ─────────────────────────────────────────────────────────
 
 class MWPMDecoder:
@@ -381,13 +886,23 @@ class MWPMDecoder:
         >>> dec.decode([0, 1, 1, 0])  # error on data qubit 2
         [(2, 'X')]
     """
-    def __init__(self, n_data: int, syndrome_qubit_map: List[List[int]]):
+    def __init__(
+        self,
+        n_data: int,
+        syndrome_qubit_map: List[List[int]],
+        weights: Optional[Sequence[float]] = None,
+    ):
         self.n_data = n_data
         self.map = syndrome_qubit_map
-        # Build parity-check matrix for validation
-        self._H = _build_H(n_data, syndrome_qubit_map)
+        # Optional per-data-qubit edge costs (e.g. log((1-p)/p)).
+        self.weights = _normalize_weights(weights, n_data)
         if _HAS_RUST_DECODERS:
-            self._inner = RustMWPM(n_data, syndrome_qubit_map)
+            if self.weights is None:
+                self._inner = RustMWPM(n_data, syndrome_qubit_map)
+            else:
+                self._inner = RustMWPM(
+                    n_data, syndrome_qubit_map, self.weights.tolist()
+                )
         else:
             self._inner = None
         # Filled in by every decode() call: which backend answered, whether the
@@ -396,6 +911,11 @@ class MWPMDecoder:
         # Computed once: the solution coset e0 + ker(H) is what makes the
         # minimum-weight repair exact (DEC-3).
         self._kernel: Optional[List[int]] = None
+
+    @cached_property
+    def _H(self) -> np.ndarray:
+        """Parity-check matrix for validation/fallback, built on first use."""
+        return _build_H(self.n_data, self.map)
 
     @property
     def name(self) -> str:
@@ -407,18 +927,45 @@ class MWPMDecoder:
         return self.last_info.get("backend", "rust" if self._inner else "bposd-fallback")
 
     @staticmethod
-    def for_repetition(n: int) -> "MWPMDecoder":
+    def for_repetition(
+        n: int, weights: Optional[Sequence[float]] = None
+    ) -> "MWPMDecoder":
         """Create an MWPM decoder for a repetition code of length n."""
-        return MWPMDecoder(n_data=n, syndrome_qubit_map=[[k, k + 1] for k in range(n - 1)])
+        return MWPMDecoder(
+            n_data=n,
+            syndrome_qubit_map=[[k, k + 1] for k in range(n - 1)],
+            weights=weights,
+        )
 
-    def decode(self, syndrome: np.ndarray) -> List[Tuple[int, str]]:
+    def decode(
+        self, syndrome: np.ndarray, erasures: Any = None
+    ) -> List[Tuple[int, str]]:
         """Decode a syndrome bit-string into a correction."""
-        return self.decode_with_info(syndrome)[0]
+        return self.decode_with_info(syndrome, erasures=erasures)[0]
 
     def decode_with_info(
-        self, syndrome: np.ndarray
+        self, syndrome: np.ndarray, erasures: Any = None
     ) -> Tuple[List[Tuple[int, str]], Dict[str, Any]]:
         """Decode and report which backend produced the correction (DEC-4)."""
+        erasure_list = (
+            _normalize_erasures(erasures, self.n_data)
+            if erasures is not None
+            else []
+        )
+        native = _decode_with_native_fast(
+            self._inner,
+            syndrome,
+            self.n_data,
+            self.name,
+            "native-graph-mwpm",
+            erasure_list,
+        )
+        if native is not None:
+            result, info = native
+            if self.weights is not None:
+                info["weighted"] = True
+            self.last_info = info
+            return result, info
         # Fast path: avoid np.array(..., flatten()) copies when the caller
         # already passes an int array (measured ~5-10us saving per decode).
         if isinstance(syndrome, np.ndarray) and syndrome.dtype == np.int32:
@@ -430,8 +977,22 @@ class MWPMDecoder:
             kernel=self._kernel,
         )
         self._kernel = info.pop("_kernel_used", self._kernel)
+        if self.weights is not None:
+            info["weighted"] = True
+        if erasure_list:
+            info["erasures"] = len(erasure_list)
         self.last_info = info
         return result, info
+
+    def decode_batch(
+        self, syndromes: Any, erasures: Any = None
+    ) -> List[List[Tuple[int, str]]]:
+        """Decode many syndromes at once (native Rust batch fast path)."""
+        return _decode_batch_generic(self, syndromes, erasures=erasures)
+
+    def decode_batch_dense(self, syndromes: Any, erasures: Any = None) -> np.ndarray:
+        """Decode many syndromes into a dense ``(n_shots, n_data)`` uint8 array."""
+        return _decode_batch_dense_generic(self, syndromes, erasures=erasures)
 
 class UnionFindDecoder:
     """Fast Union-Find Decoder for Surface/Color codes.
@@ -442,13 +1003,17 @@ class UnionFindDecoder:
     def __init__(self, n_data: int, syndrome_qubit_map: List[List[int]]):
         self.n_data = n_data
         self.map = syndrome_qubit_map
-        self._H = _build_H(n_data, syndrome_qubit_map)
         if _HAS_RUST_DECODERS:
             self._inner = RustUnionFind(n_data, syndrome_qubit_map)
         else:
             self._inner = None
         self.last_info: Dict[str, Any] = {}
         self._kernel: Optional[List[int]] = None
+
+    @cached_property
+    def _H(self) -> np.ndarray:
+        """Parity-check matrix for validation/fallback, built on first use."""
+        return _build_H(self.n_data, self.map)
 
     @property
     def name(self) -> str:
@@ -459,13 +1024,30 @@ class UnionFindDecoder:
         """The backend that produced the most recent correction."""
         return self.last_info.get("backend", "rust" if self._inner else "bposd-fallback")
 
-    def decode(self, syndrome: np.ndarray) -> List[Tuple[int, str]]:
-        return self.decode_with_info(syndrome)[0]
+    def decode(self, syndrome: np.ndarray, erasures: Any = None) -> List[Tuple[int, str]]:
+        return self.decode_with_info(syndrome, erasures=erasures)[0]
 
     def decode_with_info(
-        self, syndrome: np.ndarray
+        self, syndrome: np.ndarray, erasures: Any = None
     ) -> Tuple[List[Tuple[int, str]], Dict[str, Any]]:
         """Decode and report which backend produced the correction (DEC-4)."""
+        erasure_list = (
+            _normalize_erasures(erasures, self.n_data)
+            if erasures is not None
+            else []
+        )
+        native = _decode_with_native_fast(
+            self._inner,
+            syndrome,
+            self.n_data,
+            self.name,
+            "native-graph-uf",
+            erasure_list,
+        )
+        if native is not None:
+            result, info = native
+            self.last_info = info
+            return result, info
         # Fast path: avoid np.array(..., flatten()) copies when the caller
         # already passes an int array (measured ~5-10us saving per decode).
         if isinstance(syndrome, np.ndarray) and syndrome.dtype == np.int32:
@@ -477,8 +1059,20 @@ class UnionFindDecoder:
             kernel=self._kernel,
         )
         self._kernel = info.pop("_kernel_used", self._kernel)
+        if erasure_list:
+            info["erasures"] = len(erasure_list)
         self.last_info = info
         return result, info
+
+    def decode_batch(
+        self, syndromes: Any, erasures: Any = None
+    ) -> List[List[Tuple[int, str]]]:
+        """Decode many syndromes at once (native Rust batch fast path)."""
+        return _decode_batch_generic(self, syndromes, erasures=erasures)
+
+    def decode_batch_dense(self, syndromes: Any, erasures: Any = None) -> np.ndarray:
+        """Decode many syndromes into a dense ``(n_shots, n_data)`` uint8 array."""
+        return _decode_batch_dense_generic(self, syndromes, erasures=erasures)
 
 class BPOSD_Decoder:
     """Belief Propagation + Ordered Statistics Decoding.
@@ -1287,6 +1881,656 @@ class NeuralDecoder:
         return decoder
 
 
+# ── CSS-sector decoder ──────────────────────────────────────────────────────
+
+_CSS_SECTOR_INFO_KEYS = (
+    "backend", "engine", "fallback_used", "syndrome_valid",
+    "minimized", "weight", "weighted", "erasures",
+)
+
+
+def _css_sector_summary(info: Dict[str, Any]) -> Dict[str, Any]:
+    """Small per-sector info block kept inside CSSDecoder.last_info."""
+    return {key: info[key] for key in _CSS_SECTOR_INFO_KEYS if key in info}
+
+
+class CSSDecoder:
+    """Independent X-error and Z-error decoding for CSS codes.
+
+    A CSS code has X-type checks (rows of ``H_X``) and Z-type checks (rows of
+    ``H_Z``). Z errors flip X checks and X errors flip Z checks, so the two
+    Pauli sectors decode independently:
+
+    * ``syndrome_x`` (X-check outcomes, length ``len(x_checks)``) is decoded by
+      ``self.z_decoder`` built from ``x_checks`` into Z corrections.
+    * ``syndrome_z`` (Z-check outcomes, length ``len(z_checks)``) is decoded by
+      ``self.x_decoder`` built from ``z_checks`` into X corrections.
+
+    Corrections on the same qubit are combined into a single ``Y`` entry.
+    ``None`` for one syndrome means an all-zero syndrome for that sector.
+
+    Args:
+        x_checks: supports of the X stabilizers (rows of ``H_X``).
+        z_checks: supports of the Z stabilizers (rows of ``H_Z``).
+        n_data: number of data qubits; inferred from the check supports when
+            omitted.
+        decoder_cls: sector decoder class, defaults to :class:`MWPMDecoder`.
+        weights_x: optional per-qubit edge costs for the X-error sector
+            (decoded from Z checks).
+        weights_z: optional per-qubit edge costs for the Z-error sector
+            (decoded from X checks).
+    """
+
+    def __init__(
+        self,
+        x_checks: Sequence[Sequence[int]],
+        z_checks: Sequence[Sequence[int]],
+        n_data: Optional[int] = None,
+        decoder_cls: Optional[Callable[..., Any]] = None,
+        weights_x: Optional[Sequence[float]] = None,
+        weights_z: Optional[Sequence[float]] = None,
+    ):
+        x_rows = [list(map(int, row)) for row in x_checks]
+        z_rows = [list(map(int, row)) for row in z_checks]
+        inferred = -1
+        for row in x_rows + z_rows:
+            for q in row:
+                if q < 0:
+                    raise ValueError(f"check support contains negative qubit {q}")
+                inferred = max(inferred, q)
+        if n_data is None:
+            if inferred < 0:
+                raise ValueError(
+                    "n_data is required when both check lists are empty"
+                )
+            n_data = inferred + 1
+        n_data = int(n_data)
+        if n_data <= 0:
+            raise ValueError(f"n_data must be positive, got {n_data}")
+        if inferred >= n_data:
+            raise ValueError(
+                f"check support references qubit {inferred} >= n_data={n_data}"
+            )
+        self.n_data = n_data
+        self.x_checks = x_rows
+        self.z_checks = z_rows
+        self.decoder_cls = MWPMDecoder if decoder_cls is None else decoder_cls
+        self.weights_x = _normalize_weights(weights_x, n_data)
+        self.weights_z = _normalize_weights(weights_z, n_data)
+        # Z checks detect X errors; X checks detect Z errors.
+        self.x_decoder = self._make_sector(z_rows, self.weights_x)
+        self.z_decoder = self._make_sector(x_rows, self.weights_z)
+        self.last_info: Dict[str, Any] = {
+            "decoder": self.name,
+            "backend": "rust" if _HAS_RUST_DECODERS else "bposd-fallback",
+            "engine": "css-sectors",
+            "syndrome_valid": True,
+            "fallback_used": False,
+            "weight": 0,
+        }
+
+    def _make_sector(
+        self, checks: List[List[int]], weights: Optional[np.ndarray]
+    ) -> Any:
+        if weights is None:
+            return self.decoder_cls(self.n_data, checks)
+        try:
+            return self.decoder_cls(self.n_data, checks, weights=weights)
+        except TypeError as exc:
+            raise TypeError(
+                f"{getattr(self.decoder_cls, '__name__', self.decoder_cls)} "
+                "does not accept weights; use MWPMDecoder for a weighted CSS "
+                "decoder"
+            ) from exc
+
+    @property
+    def name(self) -> str:
+        return "css"
+
+    @property
+    def backend(self) -> str:
+        return self.last_info.get("backend", "rust")
+
+    @staticmethod
+    def _sector_syndrome(syndrome: Any, n_checks: int, label: str) -> np.ndarray:
+        if syndrome is None:
+            return np.zeros(n_checks, dtype=np.int32)
+        arr = np.asarray(syndrome, dtype=np.int32).ravel()
+        if arr.size != n_checks:
+            raise ValueError(
+                f"{label} must have {n_checks} bits, got {arr.size}"
+            )
+        return arr
+
+    @staticmethod
+    def _decode_sector(
+        decoder: Any, syndrome: np.ndarray, erasures: List[int]
+    ) -> Tuple[List[Tuple[int, str]], Dict[str, Any]]:
+        if erasures:
+            return decoder.decode_with_info(syndrome, erasures=erasures)
+        return decoder.decode_with_info(syndrome)
+
+    @staticmethod
+    def _combine(
+        x_correction: Sequence[Tuple[int, str]],
+        z_correction: Sequence[Tuple[int, str]],
+    ) -> List[Tuple[int, str]]:
+        x_flips = {int(q) for q, _pauli in x_correction}
+        z_flips = {int(q) for q, _pauli in z_correction}
+        combined: List[Tuple[int, str]] = []
+        for q in sorted(x_flips | z_flips):
+            if q in x_flips and q in z_flips:
+                combined.append((q, "Y"))
+            elif q in x_flips:
+                combined.append((q, "X"))
+            else:
+                combined.append((q, "Z"))
+        return combined
+
+    def decode(
+        self,
+        syndrome_x: Any = None,
+        syndrome_z: Any = None,
+        erasures_x: Any = None,
+        erasures_z: Any = None,
+    ) -> List[Tuple[int, str]]:
+        """Decode the two CSS sectors into a combined Pauli correction."""
+        return self.decode_with_info(
+            syndrome_x, syndrome_z, erasures_x=erasures_x, erasures_z=erasures_z
+        )[0]
+
+    def decode_with_info(
+        self,
+        syndrome_x: Any = None,
+        syndrome_z: Any = None,
+        erasures_x: Any = None,
+        erasures_z: Any = None,
+    ) -> Tuple[List[Tuple[int, str]], Dict[str, Any]]:
+        """Decode both sectors and report validity/fallback for each sector."""
+        x_syn = self._sector_syndrome(
+            syndrome_x, len(self.x_checks), "syndrome_x"
+        )
+        z_syn = self._sector_syndrome(
+            syndrome_z, len(self.z_checks), "syndrome_z"
+        )
+        er_x = _normalize_erasures(erasures_x, self.n_data)
+        er_z = _normalize_erasures(erasures_z, self.n_data)
+        # X-check syndrome -> Z errors; Z-check syndrome -> X errors.
+        z_corr, info_z_check = self._decode_sector(
+            self.z_decoder, x_syn, er_z
+        )
+        x_corr, info_x_check = self._decode_sector(
+            self.x_decoder, z_syn, er_x
+        )
+        combined = self._combine(x_corr, z_corr)
+        summary_x = _css_sector_summary(info_x_check)
+        summary_z = _css_sector_summary(info_z_check)
+        backends = {
+            info_x_check.get("backend"), info_z_check.get("backend")
+        }
+        info: Dict[str, Any] = {
+            "decoder": self.name,
+            "backend": "rust" if backends == {"rust"} else "mixed",
+            "engine": "css-sectors",
+            "syndrome_valid": bool(
+                info_x_check.get("syndrome_valid", True)
+                and info_z_check.get("syndrome_valid", True)
+            ),
+            "fallback_used": bool(
+                info_x_check.get("fallback_used", False)
+                or info_z_check.get("fallback_used", False)
+            ),
+            "fallback_error": (
+                info_x_check.get("fallback_error")
+                or info_z_check.get("fallback_error")
+            ),
+            "weight": len(combined),
+            "x_error_sector": summary_x,
+            "z_error_sector": summary_z,
+        }
+        if er_x:
+            info["erasures_x"] = len(er_x)
+        if er_z:
+            info["erasures_z"] = len(er_z)
+        if self.weights_x is not None or self.weights_z is not None:
+            info["weighted"] = True
+        self.last_info = info
+        return combined, info
+
+    def _normalize_batch(
+        self, syndromes_x: Any, syndromes_z: Any
+    ) -> Tuple[np.ndarray, np.ndarray, int]:
+        def prep(arr: Any, n_checks: int, name: str) -> Optional[np.ndarray]:
+            if arr is None:
+                return None
+            a = np.asarray(arr, dtype=np.uint8)
+            if a.size == 0:
+                return np.zeros((0, n_checks), dtype=np.uint8)
+            if a.ndim == 1:
+                a = a.reshape(1, -1)
+            if a.ndim != 2:
+                raise ValueError(f"{name} must be a 1-D or 2-D array")
+            if a.shape[1] != n_checks:
+                raise ValueError(
+                    f"{name} must have {n_checks} columns, got {a.shape[1]}"
+                )
+            return a
+
+        x_arr = prep(syndromes_x, len(self.x_checks), "syndromes_x")
+        z_arr = prep(syndromes_z, len(self.z_checks), "syndromes_z")
+        if x_arr is None and z_arr is None:
+            raise ValueError(
+                "at least one of syndromes_x or syndromes_z is required"
+            )
+        if x_arr is not None and z_arr is not None:
+            if x_arr.shape[0] != z_arr.shape[0]:
+                raise ValueError(
+                    f"syndrome batch sizes differ: {x_arr.shape[0]} vs "
+                    f"{z_arr.shape[0]}"
+                )
+        n_shots = (
+            int(x_arr.shape[0]) if x_arr is not None else int(z_arr.shape[0])
+        )
+        if x_arr is None:
+            x_arr = np.zeros((n_shots, len(self.x_checks)), dtype=np.uint8)
+        if z_arr is None:
+            z_arr = np.zeros((n_shots, len(self.z_checks)), dtype=np.uint8)
+        return x_arr, z_arr, n_shots
+
+    def decode_batch_dense(
+        self,
+        syndromes_x: Any = None,
+        syndromes_z: Any = None,
+        erasures_x: Any = None,
+        erasures_z: Any = None,
+    ) -> np.ndarray:
+        """Decode a batch into a ``(n_shots, n_data)`` uint8 Pauli matrix.
+
+        Entries are ``0`` (I), ``1`` (X), ``2`` (Z) or ``3`` (Y), i.e.
+        ``dense_x | (dense_z << 1)``.
+        """
+        x_arr, z_arr, n_shots = self._normalize_batch(
+            syndromes_x, syndromes_z
+        )
+        if n_shots == 0:
+            self.last_info = {
+                "decoder": self.name,
+                "backend": "rust" if _HAS_RUST_DECODERS else "bposd-fallback",
+                "engine": "css-batch-dense",
+                "batch_size": 0,
+                "native_decoded": 0,
+                "fallback_used": False,
+                "syndrome_valid": True,
+            }
+            return np.zeros((0, self.n_data), dtype=np.uint8)
+        if erasures_x is None:
+            dense_x = self.x_decoder.decode_batch_dense(z_arr)
+        else:
+            dense_x = self.x_decoder.decode_batch_dense(
+                z_arr, erasures=erasures_x
+            )
+        if erasures_z is None:
+            dense_z = self.z_decoder.decode_batch_dense(x_arr)
+        else:
+            dense_z = self.z_decoder.decode_batch_dense(
+                x_arr, erasures=erasures_z
+            )
+        dense_x = np.asarray(dense_x, dtype=np.uint8) & 1
+        dense_z = np.asarray(dense_z, dtype=np.uint8) & 1
+        out = dense_x | (dense_z << 1)
+        info_x = dict(getattr(self.x_decoder, "last_info", {}))
+        info_z = dict(getattr(self.z_decoder, "last_info", {}))
+        backends = {info_x.get("backend"), info_z.get("backend")}
+        self.last_info = {
+            "decoder": self.name,
+            "backend": "rust" if backends == {"rust"} else "mixed",
+            "engine": "css-batch-dense",
+            "batch_size": n_shots,
+            "native_decoded": min(
+                int(info_x.get("native_decoded", n_shots)),
+                int(info_z.get("native_decoded", n_shots)),
+            ),
+            "fallback_used": bool(
+                info_x.get("fallback_used", False)
+                or info_z.get("fallback_used", False)
+            ),
+            "syndrome_valid": True,
+            "x_error_sector": _css_sector_summary(info_x),
+            "z_error_sector": _css_sector_summary(info_z),
+        }
+        return out
+
+    def decode_batch(
+        self,
+        syndromes_x: Any = None,
+        syndromes_z: Any = None,
+        erasures_x: Any = None,
+        erasures_z: Any = None,
+    ) -> List[List[Tuple[int, str]]]:
+        dense = self.decode_batch_dense(
+            syndromes_x, syndromes_z,
+            erasures_x=erasures_x, erasures_z=erasures_z,
+        )
+        out: List[List[Tuple[int, str]]] = []
+        for row in dense:
+            corr: List[Tuple[int, str]] = []
+            for q in np.nonzero(row)[0]:
+                code = int(row[q])
+                pauli = "X" if code == 1 else "Z" if code == 2 else "Y"
+                corr.append((int(q), pauli))
+            out.append(corr)
+        return out
+
+
+# ── Circuit-level detector error model decoder ──────────────────────────────
+
+
+class DetectorErrorModelDecoder:
+    """Circuit-level MWPM decoder over a Stim detector error model.
+
+    Flattened DEM error instructions are split on separators into graphlike
+    components; each component contributes an edge between two detectors or
+    between one detector and the boundary. Edge weights are
+    ``ln((1 - p) / p)`` (clamped at 0 for ``p >= 0.5``). Parallel mechanisms
+    on the same detector pair are merged with the independent-error parity
+    formula ``p' = p1 * (1 - p2) + p2 * (1 - p1)`` and their observable masks
+    are OR'ed. Components touching no detector (pure logical errors) are not
+    represented by any matching graph and are skipped (counted in
+    ``stats['zero_detector_components']``).
+
+    Args:
+        source: a ``stim.DetectorErrorModel`` or a ``stim.Circuit``. Circuits
+            are converted with ``detector_error_model`` using
+            ``decompose_errors``.
+        decompose_errors: passed to ``Circuit.detector_error_model`` when the
+            source is a circuit (default ``True``).
+
+    Raises:
+        ValueError: more than 64 observables, non-graphlike components, or an
+            error probability outside ``[0, 1)``.
+    """
+
+    def __init__(self, source: Any, decompose_errors: bool = True):
+        import stim  # noqa: F401 - required to iterate Stim DEM objects
+
+        if RustDetectorGraph is None:
+            raise RuntimeError(
+                "DetectorErrorModelDecoder needs "
+                "superfermion._sf_core.DetectorGraphDecoder; rebuild the "
+                "Rust extension"
+            )
+        if isinstance(source, str):
+            dem = stim.DetectorErrorModel(source)
+        elif hasattr(source, "detector_error_model"):
+            dem = source.detector_error_model(
+                decompose_errors=decompose_errors
+            )
+        elif hasattr(source, "flattened"):
+            # stim.Circuit also exposes .flattened(), so circuits must be
+            # checked for .detector_error_model first.
+            dem = source
+        else:
+            raise TypeError(
+                "DetectorErrorModelDecoder expects a stim.DetectorErrorModel "
+                "or stim.Circuit"
+            )
+        n_det = int(dem.num_detectors)
+        n_obs = int(dem.num_observables)
+        if n_obs > 64:
+            raise ValueError(
+                "DetectorErrorModelDecoder supports at most 64 observables, "
+                f"got {n_obs}"
+            )
+        fast = None
+        from_dem_text = getattr(RustDetectorGraph, "from_dem_text", None)
+        if from_dem_text is not None:
+            fast = from_dem_text(n_det, n_obs, str(dem))
+        if fast is not None:
+            (
+                inner,
+                n_errors,
+                n_components,
+                skipped_zero,
+                n_groups,
+                n_edges,
+            ) = fast
+            self.n_detectors = n_det
+            self.n_observables = n_obs
+            self.num_edges = int(n_edges)
+            self.stats: Dict[str, Any] = {
+                "n_detectors": n_det,
+                "n_observables": n_obs,
+                "error_instructions": int(n_errors),
+                "components": int(n_components),
+                "zero_detector_components": int(skipped_zero),
+                "merged_groups": int(n_groups),
+                "edges": int(n_edges),
+            }
+            self._inner = inner
+            self.last_info = {}
+            return
+        flat = dem.flattened()
+        n_det = int(flat.num_detectors)
+        n_obs = int(flat.num_observables)
+        if n_obs > 64:
+            raise ValueError(
+                "DetectorErrorModelDecoder supports at most 64 observables, "
+                f"got {n_obs}"
+            )
+        groups: Dict[Tuple[int, int], List[Any]] = {}
+        n_errors = 0
+        n_components = 0
+        skipped_zero = 0
+        for inst in flat:
+            if inst.type != "error":
+                continue
+            args = inst.args_copy()
+            if not args:
+                continue
+            p = float(args[0])
+            if not math.isfinite(p) or p < 0.0 or p >= 1.0:
+                raise ValueError(
+                    f"error probability must be finite and in [0, 1), got {p}"
+                )
+            n_errors += 1
+            components: List[List[Any]] = [[]]
+            for target in inst.targets_copy():
+                if target.is_separator():
+                    components.append([])
+                else:
+                    components[-1].append(target)
+            if p == 0.0:
+                continue
+            for component in components:
+                dets: List[int] = []
+                obs_mask = 0
+                for target in component:
+                    if target.is_relative_detector_id():
+                        d = int(target.val)
+                        if d in dets:
+                            dets.remove(d)
+                        else:
+                            dets.append(d)
+                    elif target.is_logical_observable_id():
+                        idx = int(target.val)
+                        if idx >= 64:
+                            raise ValueError(
+                                "DetectorErrorModelDecoder supports at most "
+                                f"64 observables, got index {idx}"
+                            )
+                        obs_mask ^= 1 << idx
+                    else:
+                        raise ValueError(
+                            f"unsupported DEM target in error instruction: "
+                            f"{target!r}"
+                        )
+                n_components += 1
+                if not dets:
+                    # Pure logical error: no detector syndrome, so no edge.
+                    skipped_zero += 1
+                    continue
+                if len(dets) == 1:
+                    u, v = dets[0], n_det
+                elif len(dets) == 2:
+                    u, v = sorted(dets)
+                else:
+                    raise ValueError(
+                        "DEM error component touches "
+                        f"{len(dets)} detectors (>2); build the DEM with "
+                        "decompose_errors=True to get a graphlike model"
+                    )
+                key = (u, v)
+                entry = groups.get(key)
+                if entry is None:
+                    groups[key] = [p, obs_mask]
+                else:
+                    old_p, old_obs = entry
+                    entry[0] = old_p * (1.0 - p) + p * (1.0 - old_p)
+                    entry[1] = old_obs | obs_mask
+        edge_u: List[int] = []
+        edge_v: List[int] = []
+        edge_weights: List[float] = []
+        edge_obs: List[int] = []
+        for (u, v), (p, obs_mask) in sorted(groups.items()):
+            weight = math.log((1.0 - p) / p) if p < 0.5 else 0.0
+            edge_u.append(int(u))
+            edge_v.append(int(v))
+            edge_weights.append(float(weight))
+            edge_obs.append(int(obs_mask))
+        self.n_detectors = n_det
+        self.n_observables = n_obs
+        self.num_edges = len(edge_u)
+        self.stats: Dict[str, Any] = {
+            "n_detectors": n_det,
+            "n_observables": n_obs,
+            "error_instructions": n_errors,
+            "components": n_components,
+            "zero_detector_components": skipped_zero,
+            "merged_groups": len(groups),
+            "edges": len(edge_u),
+        }
+        self._inner = RustDetectorGraph(
+            n_det, n_obs, edge_u, edge_v, edge_weights, edge_obs
+        )
+        self.last_info: Dict[str, Any] = {}
+
+    @property
+    def name(self) -> str:
+        return "detector_graph"
+
+    @property
+    def backend(self) -> str:
+        return self.last_info.get("backend", "rust")
+
+    def _syndrome_list(self, syndrome: Any) -> List[int]:
+        arr = np.asarray(syndrome)
+        if arr.ndim == 0:
+            arr = arr.reshape(1)
+        flat_arr = arr.ravel()
+        if flat_arr.size != self.n_detectors:
+            raise ValueError(
+                f"detector syndrome must have length {self.n_detectors}, "
+                f"got {flat_arr.size}"
+            )
+        if flat_arr.size:
+            if not np.all((flat_arr == 0) | (flat_arr == 1)):
+                raise ValueError("detector syndrome entries must be 0 or 1")
+        return [int(b) for b in flat_arr]
+
+    def decode_with_info(
+        self, syndrome: Any
+    ) -> Tuple[Optional[np.ndarray], Dict[str, Any]]:
+        bits = self._syndrome_list(syndrome)
+        mask = self._inner.decode(bits)
+        info: Dict[str, Any] = {
+            "decoder": self.name,
+            "backend": "rust",
+            "engine": "detector-graph-mwpm",
+            "syndrome_valid": mask is not None,
+            "fallback_used": False,
+            "fallback_error": None,
+            "n_detectors": self.n_detectors,
+            "n_observables": self.n_observables,
+            "n_defects": int(sum(bits)),
+            "weight": None,
+        }
+        if mask is None:
+            self.last_info = info
+            return None, info
+        prediction = np.array(
+            [(int(mask) >> obs) & 1 for obs in range(self.n_observables)],
+            dtype=np.uint8,
+        )
+        info["weight"] = int(prediction.sum())
+        info["prediction_mask"] = int(mask)
+        self.last_info = info
+        return prediction, info
+
+    def decode(self, syndrome: Any) -> np.ndarray:
+        """Decode one detector syndrome into a uint8 observable prediction."""
+        prediction, info = self.decode_with_info(syndrome)
+        if prediction is None:
+            raise ValueError(
+                "detector syndrome has no perfect matching to the graph "
+                "boundary"
+            )
+        return prediction
+
+    def decode_batch_dense(
+        self, syndromes: Any, raise_on_failure: bool = True
+    ) -> np.ndarray:
+        """Decode a 2-D detector-syndrome batch into a uint8 prediction matrix.
+
+        Returns shape ``(n_shots, n_observables)``. Failed shots raise
+        ``ValueError`` when ``raise_on_failure`` is True (default); otherwise
+        their rows stay zero and ``last_info['failed_shots']`` lists them.
+        """
+        arr = np.asarray(syndromes)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1) if arr.size else arr.reshape(0, self.n_detectors)
+        if arr.ndim != 2:
+            raise ValueError("syndromes must be a 1-D or 2-D array")
+        if arr.shape[1] != self.n_detectors:
+            raise ValueError(
+                f"detector syndromes must have {self.n_detectors} columns, "
+                f"got {arr.shape[1]}"
+            )
+        if arr.size:
+            # Fast path for the common uint8 input: uint8 entries cannot be
+            # negative, so max() <= 1 is exactly "every entry is 0 or 1" and
+            # avoids allocating temporary boolean masks over the full batch.
+            if arr.dtype == np.uint8:
+                if arr.max() > 1:
+                    raise ValueError("detector syndrome entries must be 0 or 1")
+            elif not np.all((arr == 0) | (arr == 1)):
+                raise ValueError("detector syndrome entries must be 0 or 1")
+        arr = np.ascontiguousarray(arr, dtype=np.uint8)
+        shots = int(arr.shape[0])
+        predictions, failed = self._inner.decode_batch_dense_observables(arr)
+        failed_list = [int(i) for i in failed]
+        self.last_info = {
+            "decoder": self.name,
+            "backend": "rust",
+            "engine": "detector-graph-batch-dense",
+            "batch_size": shots,
+            "native_decoded": shots - len(failed_list),
+            "failed_shots": failed_list,
+            "syndrome_valid": not failed_list,
+            "fallback_used": False,
+            "fallback_error": None,
+        }
+        if failed_list and raise_on_failure:
+            raise ValueError(
+                f"{len(failed_list)} detector syndrome shot(s) have no "
+                f"perfect matching (first indices: {failed_list[:5]})"
+            )
+        return predictions
+
+    def decode_batch(self, syndromes: Any) -> List[np.ndarray]:
+        dense = self.decode_batch_dense(syndromes)
+        return [row.copy() for row in dense]
+
+
 # ── Register built-in pre-trained models ────────────────────
 NeuralDecoder.register("repetition_d3", lambda: NeuralDecoder._build_repetition_model(3))
 NeuralDecoder.register("repetition_d5", lambda: NeuralDecoder._build_repetition_model(5))
@@ -1294,4 +2538,7 @@ NeuralDecoder.register(
     "surface_d3", lambda: NeuralDecoder._build_surface_model(3, 9, 12)
 )
 
-__all__ = ["MWPMDecoder", "UnionFindDecoder", "BPOSD_Decoder", "NeuralDecoder"]
+__all__ = [
+    "MWPMDecoder", "UnionFindDecoder", "BPOSD_Decoder", "NeuralDecoder",
+    "CSSDecoder", "DetectorErrorModelDecoder",
+]
