@@ -351,10 +351,8 @@ impl Gf2Solver {
             }
         }
         let limit = self.kernel.len().min(96);
-        for i in 0..limit {
-            let bi = &self.kernel[i];
-            for j in (i + 1)..limit {
-                let bj = &self.kernel[j];
+        for (i, bi) in self.kernel.iter().take(limit).enumerate() {
+            for bj in self.kernel.iter().skip(i + 1).take(limit - i - 1) {
                 let mut diff = 0i32;
                 for wi in 0..words {
                     let cw = c[wi];
@@ -1932,12 +1930,10 @@ impl FastBlossomScratch {
             self.st[u] = u;
             self.flower[u].clear();
         }
-        for u in 1..=base_n {
-            self.lab[u] = w_max;
-        }
+        self.lab[1..=base_n].fill(w_max);
         while self.matching() {}
-        for u in 1..=base_n {
-            if self.match_[u] == 0 {
+        for &matched in &self.match_[1..=base_n] {
+            if matched == 0 {
                 return false;
             }
         }
@@ -2665,8 +2661,8 @@ impl Dsu {
             self.parity.resize(n, 0);
             self.has_boundary.resize(n, false);
         }
-        for i in 0..n {
-            self.parent[i] = i;
+        for (i, parent) in self.parent[..n].iter_mut().enumerate() {
+            *parent = i;
         }
         self.parity[..n].fill(0);
         self.has_boundary[..n].fill(false);
@@ -4807,9 +4803,7 @@ impl NativeDecoder {
                 if !snapshot[u] {
                     continue;
                 }
-                let deg_u = self.adj[u].len();
-                for idx in 0..deg_u {
-                    let (v, e) = self.adj[u][idx];
+                for &(v, e) in &self.adj[u] {
                     if !snapshot[v] || edge_added[e] {
                         continue;
                     }
@@ -4834,9 +4828,7 @@ impl NativeDecoder {
                 if dsu.parity[ru] == 0 || dsu.has_boundary[ru] {
                     continue;
                 }
-                let deg_u = self.adj[u].len();
-                for idx in 0..deg_u {
-                    let (v, e) = self.adj[u][idx];
+                for &(v, e) in &self.adj[u] {
                     if edge_added[e] {
                         continue;
                     }
@@ -5070,9 +5062,7 @@ impl NativeDecoder {
                 if !snapshot[u] {
                     continue;
                 }
-                let deg = self.adj[u].len();
-                for idx in 0..deg {
-                    let (v, e) = self.adj[u][idx];
+                for &(v, e) in &self.adj[u] {
                     if !snapshot[v] || edge_added[e] {
                         continue;
                     }
@@ -5097,9 +5087,7 @@ impl NativeDecoder {
                 if dsu.parity[ru] == 0 || dsu.has_boundary[ru] {
                     continue;
                 }
-                let deg = self.adj[u].len();
-                for idx in 0..deg {
-                    let (v, e) = self.adj[u][idx];
+                for &(v, e) in &self.adj[u] {
                     if edge_added[e] {
                         continue;
                     }
