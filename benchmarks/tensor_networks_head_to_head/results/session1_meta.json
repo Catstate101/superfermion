@@ -1,0 +1,47 @@
+{
+  "schema": "sf-tn-h2h-session-meta-v1",
+  "protocol_version": "sf-tn-h2h-v1",
+  "session": 1,
+  "manifest_sha256": "e0ecf7a50ebe972d3fa76bfa96ef5eed7d02187145380fcfb990852665d82362",
+  "records_file": "session1.jsonl",
+  "records_sha256": "0cba12cbb0297e8c559cb6993a2beae99007f8a4e09971dd0929f1ca0c9e6498",
+  "n_records": 412,
+  "n_cells": 134,
+  "n_samples": 278,
+  "status_counts": {
+    "ok": 133,
+    "over_budget": 0,
+    "error": 0,
+    "not_offered": 1
+  },
+  "rows_filter": "",
+  "engines_filter": "",
+  "started_utc": "2026-12-24T20:23:50.316950+00:00",
+  "finished_utc": "2026-12-24T20:57:28.268953+00:00",
+  "platform": {
+    "python": "3.13.3 (tags/v3.13.3:6280bb5, Apr  8 2025, 14:47:33) [MSC v.1943 64 bit (AMD64)]",
+    "python_executable": "D:\\sf_bench_venv\\Scripts\\python.exe",
+    "platform": "Windows-11-10.0.26100-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+    "cpu_count": 8
+  },
+  "pinned_env": {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1",
+    "SF_THREADS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "MPLBACKEND": "Agg",
+    "PYTHONHASHSEED": "0",
+    "TEMP": "D:\\sf_bench_tmp",
+    "TMP": "D:\\sf_bench_tmp",
+    "TMPDIR": "D:\\sf_bench_tmp",
+    "JULIA_DEPOT_PATH": "D:\\sf_julia_depot"
+  },
+  "python_exe": "D:\\sf_bench_venv\\Scripts\\python.exe",
+  "julia_exe": "D:\\sf_bench_venv\\julia_env\\pyjuliapkg\\install\\bin\\julia.exe"
+}
