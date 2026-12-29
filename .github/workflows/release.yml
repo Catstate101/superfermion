@@ -187,9 +187,10 @@ jobs:
 
   build-macos:
     name: macOS wheels (universal2)
-    # macos-14 retires on 2026-11-02; macos-15 is the same arm64 architecture and
-    # the label GitHub's retirement notice points at.
-    runs-on: macos-15
+    # macos-14 retired on 2026-11-02. The build stays on an arm64 image and
+    # names macos-26 (the image macos-latest resolves to) because the
+    # macos-15 arm64 pool has cancelled jobs before a runner was assigned.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
