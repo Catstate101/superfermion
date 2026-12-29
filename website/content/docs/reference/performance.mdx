@@ -1,6 +1,6 @@
 ---
 title: "Performance Benchmarks"
-description: "Benchmark results: MPS 23–33x vs Qiskit Aer on GHZ, statevector crossover vs Qulacs, adjoint gradients verified against finite differences and PennyLane, and a per-operation profile against PennyLane."
+description: "Benchmark results: MPS 23–33x vs Qiskit Aer on GHZ, statevector crossover vs Qulacs, adjoint gradients verified against finite differences and PennyLane, a per-operation profile against PennyLane, and a 50-row paired-block tensor-network head-to-head against quimb, TeNPy, ITensor, Qiskit Aer, PennyLane and Cirq."
 ---
 
 Superfermion's Rust simulation core delivers significant speedups over popular
@@ -497,6 +497,311 @@ The mechanism-level explanation — pair and group transforms, the `CX·D·CX`
 rewrite, the Gray-code phase sweep, the GF(2) permutation run, the SIMD shuffle
 forms, the `sf.cat` modes, and the memory accounting — is on
 **[Why SuperFermion Is Fast](/docs/reference/execution-engine)**.
+
+## Tensor-Network Head-to-Head Benchmark
+
+The tensor-network study is a separate, pre-registered harness at
+[`benchmarks/tensor_networks_head_to_head`](https://github.com/Catstate101/superfermion/tree/main/benchmarks/tensor_networks_head_to_head)
+with protocol id `sf-tn-h2h-v1`. It compares Superfermion's native Rust lanes
+(`sf_core`) and the additive Python `superfermion.tensor_networks` ansatze
+(`sf_additive`) with quimb, TeNPy, ITensor / ITensorNetworks, the
+`tensor-network` contraction library, Qiskit Aer, PennyLane and Cirq on matched
+problem instances. Its numbers use their own timing contract and are not
+comparable with the dated archive studies above.
+
+### Protocol and validation
+
+- **Matrix.** 50 rows over 32 prepared inputs across `mps`, `mpo`, `ttn`,
+  `peps2d`, `peps3d`, `mera` and `mcm` (mid-circuit measurement). Rows are split
+  into `performance` (39), `accuracy_sweep` (8) and `solo` (3) kinds.
+- **Paired ABBA blocks.** Every engine-row cell runs in a fresh worker process;
+  warmup runs precede the timed blocks, only one engine executes at a time, and
+  blocks alternate order (ABBA). Two sessions were recorded, with 2 paired
+  blocks per session and engine (3 for `mps_bond_tvd_n16_chi4` and `chi8`), so
+  each pooled median comes from 4 timed samples (6 for those two TVD rows).
+  Warmups are 2 samples (1 for MCM).
+- **Verdict rule.** Speedup is peer median divided by focus median on pooled
+  paired blocks. WIN requires every peer comparison to reach pooled speedup at
+  least 1.25, both session medians at least 1.0, a correctness pass and a
+  focus/peer peak RSS ratio at most 2.0. Parity within 0.8-1.25 or mixed
+  session signs is a TIE, pooled speedup at most 0.8 is a LOSS (none occurred),
+  and solo, not-offered or incomplete peer cells are UNKNOWN. Errors, timeouts
+  and `not_offered` cells are never timed wins. A row verdict is WIN only when
+  every peer comparison is WIN; one TIE comparison makes the row a TIE.
+- **Accuracy gates.** Each row validates outputs against exact references or an
+  analytic bound. Accuracy-sweep rows add a pre-registered target (`tvd <= 1e-3`
+  for dense probability sweeps, `abs_diff <= 1e-6` for the bond-64 reference
+  expectation, `abs <= 0.01` for the analytic QFT endpoint bound). Target
+  results are reported separately from the row verdicts.
+- **Single pinned host.** One Windows 11 machine with an Intel 8-logical-CPU
+  processor, Python 3.13.3 and Superfermion 0.1.31. Every library is pinned to
+  one thread (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`,
+  `NUMEXPR_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`, `RAYON_NUM_THREADS`,
+  `SF_THREADS` and `JULIA_NUM_THREADS` all 1, `PYTHONHASHSEED=0`).
+- **Validation report.** `results/validation_report.json` records `ok = true`,
+  `inputs_verified = true`, `manifest_hash_ok = true`, `problems = []` and two
+  warnings, both from `ttn_from_dense_brick4_n16` reporting `itensor_ttn` as
+  `not_offered` because the ITensorNetworks 0.22.0 dense TTN constructor is
+  broken upstream. Each session contains 412 records, 134 cells and 278 timed
+  samples: 133 `ok`, 1 `not_offered`, 0 `error`, 0 `over_budget`. Manifest
+  SHA-256 `e0ecf7a50ebe972d3fa76bfa96ef5eed7d02187145380fcfb990852665d82362`.
+
+### Verdict summary
+
+| Slice | WIN | LOSS | TIE | UNKNOWN | Total |
+|---|---:|---:|---:|---:|---:|
+| All rows | 37 | 0 | 9 | 4 | 50 |
+| `performance` rows | 32 | 0 | 6 | 1 | 39 |
+| `accuracy_sweep` rows | 5 | 0 | 3 | 0 | 8 |
+| `solo` rows | 0 | 0 | 0 | 3 | 3 |
+| Peer comparisons | 74 | 0 | 9 | 1 | 84 |
+
+| Family | WIN | LOSS | TIE | UNKNOWN | Total |
+|---|---:|---:|---:|---:|---:|
+| `mps` | 8 | 0 | 6 | 0 | 14 |
+| `mpo` | 5 | 0 | 2 | 0 | 7 |
+| `ttn` | 3 | 0 | 1 | 1 | 5 |
+| `peps2d` | 10 | 0 | 0 | 0 | 10 |
+| `peps3d` | 1 | 0 | 0 | 3 | 4 |
+| `mera` | 6 | 0 | 0 | 0 | 6 |
+| `mcm` | 4 | 0 | 0 | 0 | 4 |
+
+### Headline tables
+
+Pooled paired-block medians in milliseconds. "Focus" is the Superfermion lane
+named in the row; peer speedups are listed in the same order as the peer
+medians. Every row's timed scope and correctness metrics are in the
+[full report](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/results/report.md).
+
+#### MPS (native and additive Python)
+
+| Row | Timed scope and focus lane | Focus (ms) | Peer medians (ms) | Speedup vs peers | Verdict |
+|---|---|---:|---|---|---|
+| `mps_brick4_n200` | brick4 n=200, bond 64; `sf_core` | 4.626 | Aer 44.606, quimb 648.977, TeNPy 3026.981, ITensor 609.500 | 9.76x, 139.27x, 662.42x, 133.57x | WIN |
+| `mps_brick12_n200` | brick12 n=200, bond 64; `sf_core` | 671.037 | Aer 520.128, ITensor 2880.467 | 0.85x, 4.28x | TIE |
+| `mps_brick4_n1000` | brick4 n=1000, bond 64; `sf_core` | 19.255 | Aer 168.733 | 8.81x | WIN |
+| `mps_qft_n50` | QFT n=50, bond 64; `sf_core` | 8.000 | Aer 103.174 | 13.17x | WIN |
+| `mps_qft_n100` | QFT n=100, bond 64; `sf_core` | 34.554 | Aer 425.454 | 12.36x | WIN |
+| `mps_qft_n200` | QFT n=200, bond 64; `sf_core` | 143.482 | Aer 1906.789 | 12.91x | WIN |
+| `mps_additive_brick4_n120` | brick4 n=120, bond 64; `sf_additive` | 25.262 | quimb 315.615 | 11.56x | WIN |
+| `mps_bond_tvd_n16_chi2` | dense TVD, chi=2 lossy cap; `sf_core` | 6.729 | `sf_additive` 18.312, Aer 87.387, quimb 48.738, TeNPy 294.923, ITensor 60.472 | 2.34x, 13.32x, 7.05x, 45.10x, 8.21x | WIN (accuracy target FAIL all) |
+| `mps_bond_tvd_n16_chi4` | dense TVD, chi=4 exact; `sf_core` | 7.848 | `sf_additive` 9.465, Aer 75.294, quimb 45.289, TeNPy 297.120, ITensor 50.860 | 1.25x, 9.61x, 5.38x, 32.38x, 6.68x | TIE |
+| `mps_bond_tvd_n16_chi8` | dense TVD, chi=8 exact; `sf_core` | 10.231 | `sf_additive` 13.022, Aer 101.077, quimb 54.127, TeNPy 312.853, ITensor 48.822 | 1.18x, 8.78x, 4.91x, 30.34x, 4.44x | TIE |
+| `mps_bond_exp_n200_chi8` | brick12 n=200 expectation, chi=8; `sf_core` | 102.738 | Aer 158.171, ITensor 2088.123 | 1.58x, 20.40x | WIN (accuracy target FAIL all) |
+| `mps_bond_exp_n200_chi16` | chi=16; `sf_core` | 319.314 | Aer 335.730, ITensor 2814.493 | 1.04x, 7.84x | TIE |
+| `mps_bond_exp_n200_chi32` | chi=32; `sf_core` | 818.449 | Aer 690.527, ITensor 3485.478 | 0.84x, 4.32x | TIE |
+| `mps_bond_exp_n200_chi64` | chi=64; `sf_core` | 778.570 | Aer 681.078, ITensor 3298.777 | 0.87x, 4.33x | TIE |
+
+quimb and TeNPy were not measured on `mps_brick12_n200` (preliminary probes
+exceeded the session budget); on every row only the peers listed were run.
+The `mps_bond_tvd_n16_chi4` and `chi8` row verdicts are TIE because the
+comparison against the Python `sf_additive` lane is 1.25x and 1.18x
+respectively; both beat every external peer. For `chi4` the 1.25x speedup is
+right at the WIN boundary and the session medians are 1.00 and 1.34, so it stays
+TIE.
+
+#### MPO (specialized and generic Pauli sum)
+
+| Row | Timed scope and focus lane | Focus (ms) | Peer medians (ms) | Speedup vs peers | Verdict |
+|---|---|---:|---|---|---|
+| `mpo_heis_build_n64` | specialized Heisenberg builder, n=64; `sf_additive` | 0.795 | quimb 1.894, TeNPy 224.687 | 2.24x, 278.96x | WIN |
+| `mpo_heis_expect_n64` | Heisenberg expectation on the all-zero product state, n=64; `sf_additive` | 2.944 | quimb 19.808, TeNPy 76.840 | 6.56x, 25.28x | WIN |
+| `mpo_heis_apply_n32` | MPO apply + compress, bond cap 32, n=32; `sf_additive` | 6.641 | quimb 18.713, TeNPy 159.130 | 2.74x, 23.92x | WIN |
+| `mpo_generic_heis_build_n32` | generic Pauli-sum Heisenberg build, n=32; `sf_additive` | 8.247 | quimb 1316.257, ITensor 8.245 | 165.12x, 1.12x | TIE |
+| `mpo_generic_heis_expect_n32` | generic Heisenberg expectation, n=32; `sf_additive` | 1.186 | quimb 26.335, ITensor 2.032 | 22.34x, 1.72x | WIN |
+| `mpo_generic_heis_apply_n24` | generic Heisenberg apply + compress, n=24; `sf_additive` | 5.794 | quimb 24.078, ITensor 6.778 | 4.77x, 1.19x | TIE |
+| `mpo_generic_tfim_build_n32` | generic Pauli-sum TFIM build, n=32; `sf_additive` | 5.025 | quimb 701.651, ITensor 6.217 | 139.84x, 1.36x | WIN |
+
+The generic rows exercise the `MPO.from_pauli_terms` fast path; quimb's
+generic Pauli-sum builder is a harness-written direct-sum helper, while the
+specialized Heisenberg row uses quimb's native `MPO_ham_heis`. ITensor build
+timing includes OpSum assembly and MPO conversion.
+
+#### TTN
+
+| Row | Timed scope and focus lane | Focus (ms) | Peer medians (ms) | Speedup vs peers | Verdict |
+|---|---|---:|---|---|---|
+| `ttn_gate_brick4_n16` | fresh product TTN + apply gates, bond cap 16, n=16; `sf_additive` | 14.028 | ITensorNetworks 48.651 | 3.19x | WIN |
+| `ttn_from_dense_brick4_n16` | dense state to TTN, n=16; `sf_additive` | 43.219 | ITensorNetworks not offered | - | UNKNOWN |
+| `ttn_contract_n16` | contract to dense statevector, n=16; `sf_additive` | 2.199 | ITensorNetworks 6.177 | 2.82x | WIN |
+| `ttn_expect_z0_n16` | Z0 expectation, n=16; `sf_additive` | 9.157 | ITensorNetworks 7.553 | 1.04x | TIE |
+
+The dense TTN row is UNKNOWN, not a win: ITensorNetworks 0.22.0's dense TTN
+constructor is broken upstream and is reported `not_offered` in both sessions.
+ITensorNetworks TTN expectation deep-copies the TTN outside the timer because
+its `expect` mutates the input.
+
+#### PEPS 2D
+
+| Row | Timed scope and focus lane | Focus (ms) | Peer medians (ms) | Speedup vs peers | Verdict |
+|---|---|---:|---|---|---|
+| `peps2d_grid_norm_3x3` | identical random 3x3 grid, norm; `sf_additive` | 0.909 | quimb 1.931 | 2.17x | WIN |
+| `peps2d_grid_expect_z_3x3` | identical 3x3 grid, center Z expectation; `sf_additive` | 1.766 | quimb 31.316 | 16.44x | WIN |
+| `peps2d_grid_norm_4x4` | identical random 4x4 grid, norm; `sf_additive` | 1.825 | quimb 5.423 | 3.30x | WIN |
+| `peps2d_grid_expect_z_4x4` | identical 4x4 grid, center Z expectation; `sf_additive` | 2.514 | quimb 12.678 | 5.14x | WIN |
+| `peps2d_circuit_2x2_l4` | 2x2 grid circuit, 4 layers, cap 16; `sf_additive` | 3.533 | quimb 6.924 | 1.82x | WIN |
+| `peps2d_circuit_3x3_l4_chi2` | 3x3 circuit, 4 layers, chi=2 lossy cap; `sf_additive` | 9.021 | quimb 28.509 | 3.08x | WIN (accuracy target FAIL both) |
+| `peps2d_circuit_3x3_l4_chi4` | 3x3 circuit, 4 layers, chi=4 exact; `sf_additive` | 11.781 | quimb 34.106 | 2.92x | WIN |
+| `peps2d_circuit_3x3_l4_chi8` | 3x3 circuit, 4 layers, chi=8 exact; `sf_additive` | 12.415 | quimb 31.159 | 2.65x | WIN |
+| `peps2d_circuit_4x4_l3_chi8` | 4x4 circuit, 3 layers, chi=8 exact; `sf_additive` | 21.846 | quimb 53.783 | 2.73x | WIN |
+
+Identical-grid norms and expectations are cross-checked between Superfermion
+and quimb at 1e-6 during input preparation; quimb uses
+`local_expectation(max_bond=16, optimize='auto')`.
+
+#### PEPS 3D
+
+| Row | Timed scope and focus lane | Focus (ms) | Peers | Verdict |
+|---|---|---:|---|---|
+| `peps3d_random_norm_2x2x2` | random 2x2x2 d=2 grid, norm; `sf_additive` | 0.749 | none | UNKNOWN (solo) |
+| `peps3d_random_dense_2x2x2` | dense statevector extraction; `sf_additive` | 0.518 | none | UNKNOWN (solo) |
+| `peps3d_random_expect_z0_2x2x2` | Z0 expectation; `sf_additive` | 1.680 | none | UNKNOWN (solo) |
+
+No peer engine in this matrix offers a native PEPS3D class, so these three rows
+are solo measurements and never counted as wins. PEPS3D is also covered by the
+generic contraction lane below.
+
+#### MERA
+
+| Row | Timed scope and focus lane | Focus (ms) | Peer medians (ms) | Speedup vs peers | Verdict |
+|---|---|---:|---|---|---|
+| `mera_build_n8_d2` | random constructor, n=8, bond 2 (own RNG); `sf_additive` | 1.470 | quimb 4.391 | 2.89x | WIN |
+| `mera_norm_n8_d2` | norm, n=8, bond 2; `sf_additive` | 0.185 | quimb 4.764 | 28.47x | WIN |
+| `mera_expect_z0_n8_d2` | Z0 expectation, n=8, bond 2; `sf_additive` | 0.191 | quimb 4.515 | 20.65x | WIN |
+| `mera_dense_n16_d2` | dense statevector, n=16, bond 2; `sf_additive` | 0.939 | quimb 1.725 | 1.67x | WIN |
+| `mera_expect_z0_n16_d2` | Z0 expectation, n=16, bond 2 (120-index contraction); `sf_additive` | 4.737 | quimb 9.393 | 1.98x | WIN |
+
+MERA instances come from each engine's own RNG stream and are not
+instance-matched; correctness is checked against each engine's own dense
+statevector expectation or norm invariant. The n=16 expectation row exercises
+the integer-labeled contraction path that lifted the 62-distinct-index
+string-subscript ceiling.
+
+#### Generic labeled contraction
+
+| Row | Timed scope and focus lane | Focus (ms) | Peer medians (ms) | Speedup vs peers | Verdict |
+|---|---|---:|---|---|---|
+| `generic_ttn_contract_n12` | TTN n=12, build + contract; `sf_generic` | 0.894 | quimb 2.035, `tensor-network` 4.001 | 2.77x, 4.38x | WIN |
+| `generic_peps_contract_3x3` | PEPS 3x3, build + contract; `sf_generic` | 0.497 | quimb 0.888, `tensor-network` 2.448 | 1.65x, 4.94x | WIN |
+| `generic_peps3d_contract_2x2x2` | PEPS3D 2x2x2, build + contract; `sf_generic` | 0.487 | quimb 1.185, `tensor-network` 4.263 | 2.07x, 9.62x | WIN |
+| `generic_mera_contract_n8` | MERA n=8, build + contract; `sf_generic` | 0.602 | quimb 1.187, `tensor-network` 2.975 | 2.09x, 5.09x | WIN |
+
+Generic contraction timing includes constructing the framework tensor-network
+objects from prepared labeled arrays plus contraction to the output
+statevector.
+
+#### Mid-circuit measurement and feed-forward
+
+| Row | Timed scope and focus lane | Focus (ms) | Peer medians (ms) | Speedup vs peers | Verdict |
+|---|---|---:|---|---|---|
+| `mcm_teleport_m4` | teleportation chain m=4 (n=12), 50 shots; `sf_core` | 2.552 | Aer 151.309, PennyLane 519.234, Cirq 262.049 | 68.04x, 216.83x, 108.44x | WIN |
+| `mcm_repcode_d3` | repetition code d=3, 4 error patterns, 50 shots; `sf_core` | 7.950 | Aer 469.662, PennyLane 1582.830, Cirq 945.085 | 55.04x, 197.68x, 114.25x | WIN |
+| `mcm_mbqc_n17` | one-way MBQC wire n=17, 50 shots; `sf_core` | 132.269 | Aer 6491.753, PennyLane 13871.028, Cirq 771.926 | 52.62x, 107.64x, 5.33x | WIN |
+| `mcm_teleport_mps_n120_m40` | MPS teleportation chain m=40 (n=120), bond 64, 64 shots; `sf_core` | 35.357 | Aer 172.946 | 4.96x | WIN |
+
+MCM timing includes fresh circuit/qnode construction, execution and
+counts retrieval per sample (the bit check is outside the timer). Shots are 50
+for teleport, repetition-code and MBQC rows and 64 for the MPS row. The
+statevector rows exercise the additive `simulate_dynamic` fast path; see
+[Performance and the fast path](/docs/guides/mid-circuit#performance-and-the-fast-path).
+
+### Accuracy targets and time-to-target
+
+| Group (rows) | Target | First passing row | First pass (ms) | Peer first pass (ms) |
+|---|---|---|---:|---|
+| `mps/mps_circuit_expectation` (`mps_qft_n50`, `n100`, `n200`) | `z0` and `zz` abs at most 0.01 (exact value 0) | `mps_qft_n50` | `sf_core` 8.000 | Aer 103.174 |
+| `mps/mps_bond_tvd` (`chi2`, `chi4`, `chi8`) | TVD at most 1e-3 | `mps_bond_tvd_n16_chi4` | `sf_core` 7.848 (`sf_additive` 9.465) | quimb 45.289, ITensor 50.860, Aer 75.294, TeNPy 297.120 |
+| `mps/mps_bond_expectation` (`chi8`, `chi16`, `chi32`, `chi64`) | absolute difference at most 1e-6 vs reference 0.13336252323098585 | `mps_bond_exp_n200_chi16` | `sf_core` 319.314 | Aer 335.730, ITensor 2814.493 |
+| `peps2d/peps_circuit` (`3x3_l4_chi2`, `chi4`, `chi8`, `4x4_l3_chi8`) | TVD at most 1e-3 | `peps2d_circuit_3x3_l4_chi4` | `sf_additive` 11.781 | quimb 34.106 |
+
+Three lossy-cap rows miss the target for every engine measured:
+
+- `mps_bond_tvd_n16_chi2` (target `tvd <= 1e-3`): TVD 0.0407689 for
+  Superfermion, quimb and ITensor, 0.0407663 for TeNPy, 0.0407567 for Aer.
+  Truncation policy differs: Superfermion and quimb keep
+  `norm_sq = 0.992288`, Aer and TeNPy renormalize to about 1, and TVD is
+  computed on normalized probabilities.
+- `mps_bond_exp_n200_chi8` (target `abs_diff <= 1e-6`): Superfermion 0.132839,
+  Aer 0.133375, ITensor 0.133374 against reference 0.1333625.
+- `peps2d_circuit_3x3_l4_chi2` (target `tvd <= 1e-3`): Superfermion 0.166773,
+  quimb 0.0778754.
+
+On those rows the protocol's correctness gate still passes (outputs are
+structurally valid under the engine's own cap) and the pre-registered rule keeps
+accuracy-sweep rows in the headline counts; read the three rows as accuracy
+characterizations, not accuracy wins. The `chi4` and `chi8` TVD rows and the
+`chi16`, `chi32` and `chi64` bond-expectation rows pass the target for every
+engine (TVD about 1e-15 for Superfermion, quimb, TeNPy and ITensor and 4.86e-11
+for Aer on the TVD rows).
+
+### How to read these numbers
+
+- **Timing-scope asymmetry on `sf_core` MPS rows.** The scored `sf_core` block
+  starts from a fresh all-zero MPS, applies the precomputed gate list at bond at
+  most 64, and evaluates the endpoint expectation, including the native query.
+  The Python `Circuit` build and `to_ir()` compile happen during harness
+  preparation, outside the scored timer, while Aer's `sim.run` includes its own
+  compilation in the timed call. Measured separately on the host, the excluded
+  build cost is 7.88 ms for `mps_brick4_n200` (6.09 ms circuit + 1.79 ms IR),
+  19.35 ms for `mps_brick12_n200` (14.44 + 4.91), 32.01 ms for
+  `mps_brick4_n1000` (17.45 + 14.56) and 122.88 ms for `mps_qft_n200`
+  (82.60 + 40.29). Adding that build cost to the focus median gives 12.5 ms vs
+  Aer 44.6 ms on `mps_brick4_n200` (still 3.6x), 51.3 ms vs 168.7 ms on
+  `mps_brick4_n1000` (3.3x), 266.4 ms vs 1906.8 ms on `mps_qft_n200` (7.2x),
+  and 690.4 ms vs 520.1 ms on `mps_brick12_n200` (0.75x, Aer ahead). The
+  remaining row notes document their own scopes (prepared gates, states or MPO
+  objects outside the timer where stated).
+- **Where a peer is faster.** Aer's pooled median is better on three MPS rows:
+  `mps_brick12_n200` (0.85x), `mps_bond_exp_n200_chi32` (0.84x) and `chi64`
+  (0.87x). All three sit inside the 0.8-1.25 TIE band; no comparison crossed
+  the LOSS boundary at 0.8x. Against the Python `sf_additive` lane, the TVD
+  chi=4 and chi=8 rows are TIE (1.25x and 1.18x), while chi=2 is 2.34x.
+- **Uneven peer coverage.** TTN has only ITensorNetworks; QFT and
+  `mps_brick4_n1000` have only Aer; the additive MPS row has only quimb; PEPS 2D,
+  MERA and the specialized MPO rows have quimb (plus TeNPy or ITensor where
+  listed); PEPS 3D native rows have no peer and are UNKNOWN, never wins. Only
+  the peers listed per row were measured.
+- **Other scope differences.** For PEPS circuit rows Superfermion builds its
+  fresh product state (`PEPS.zero_state`) inside the timer while quimb's
+  `PEPS.product_state` is created beforehand; ITensor MPS expectations are
+  evaluated as apply-Z plus inner product; TeNPy gate application compresses per
+  brick layer with `svd_min=1e-14`; generic contraction timing includes building
+  the framework tensor objects; MCM timing includes fresh construction,
+  execution and counts retrieval.
+- **Noise and sample size.** Each pooled median rests on 4 timed samples per
+  engine-row (6 for TVD chi=4 and chi=8). Cross-session spread is visible in the
+  report: for example ITensor generic Heisenberg MPO build is 8.043 ms in
+  session 1 vs 163.194 ms in session 2, ITensorNetworks TTN expectation is
+  5.394 vs 25.195 ms, and TTN contraction is 23.167 vs 6.177 ms. This is why
+  both session-median and RSS gates sit on top of the pooled speedup.
+- **Not measured / out of scope.** GPU execution, multi-threaded libraries (all
+  pinned to one thread), larger lattices or bond dimensions beyond the manifest
+  rows, gradients or QML through the tensor-network lanes, stabilizer and
+  density-matrix tensor-network lanes, quantum chemistry, noise and hardware,
+  and native 3D peers (only generic contraction on PEPS 3D). The study is not an
+  industry-standard benchmark such as MLPerf, and single-host absolute
+  milliseconds will vary on other hardware.
+
+### Reproducing the study
+
+```powershell
+cd benchmarks/tensor_networks_head_to_head
+python prepare_inputs.py
+python run_head_to_head.py --session all
+python report.py
+```
+
+The worker environment needs Superfermion plus quimb, TeNPy, ITensor /
+ITensorNetworks (with its Julia worker), `tensor-network`, Qiskit Aer, PennyLane
+and Cirq installed. Results and evidence:
+
+- [Full report](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/results/report.md)
+- [Scorecard](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/results/scorecard.json)
+  and [validation report](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/results/validation_report.json)
+- [Manifest](https://github.com/Catstate101/superfermion/blob/main/benchmarks/tensor_networks_head_to_head/manifest.json)
+  with prepared input hashes
+- Raw records: `results/session1.jsonl`, `results/session2.jsonl`, session
+  metadata `results/session1_meta.json` and `session2_meta.json`
 
 ## Full Benchmark Archive
 

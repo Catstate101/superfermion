@@ -10,10 +10,21 @@
 
 pub mod codes;
 pub mod decoders;
+pub mod detector_graph;
+pub mod native;
+#[allow(
+    dead_code,
+    clippy::manual_is_multiple_of,
+    clippy::needless_range_loop,
+    clippy::too_many_arguments
+)]
+pub mod sparse_blossom;
 pub mod syndrome;
 
 pub use codes::{RepetitionCode, StabilizerCode, SteaneCode, SurfaceCode};
 pub use decoders::{Decoder, LookupDecoder, MWPMDecoder, UnionFindDecoder};
+pub use detector_graph::{DetectorEdge, DetectorGraphDecoder};
+pub use native::{NativeDecoder, NativeMode};
 pub use syndrome::SyndromeExtractor;
 
 #[cfg(test)]

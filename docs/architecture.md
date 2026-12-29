@@ -173,7 +173,7 @@ superfermion/
 │   └── qbm.py           Quantum Boltzmann Machine
 │
 ├── chemistry/           JW/BK transforms, UCCSD, PySCF bridge
-├── qec/                 10 codes + 4 decoders
+├── qec/                 11 codes + 6 decoders
 ├── compiler/            Gate decomposition, rotation merge, SABRE routing
 ├── bridge/              Qiskit, Cirq, PennyLane, QASM interop
 ├── mitigation/          ZNE, readout error mitigation

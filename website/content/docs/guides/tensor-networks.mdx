@@ -1,0 +1,357 @@
+---
+title: "Tensor Networks"
+description: "Native MPS, MPO, TTN, PEPS, PEPS3D, MERA and generic TensorNetwork contraction, plus bridges to every Superfermion simulation backend."
+---
+
+`superfermion.tensor_networks` is an additive subpackage of pure NumPy / `opt_einsum`
+tensor-network ansatze plus bridges that connect them to every Superfermion backend
+(statevector, `mps`, stabilizer, density matrix, and the `sf.cat` planner) on both the
+Python and Rust paths. Importing it never modifies existing Superfermion modules or the
+Rust extension.
+
+## Ansatze
+
+| Class | Geometry | Builders |
+|---|---|---|
+| `TensorNetwork` | Arbitrary labeled graph | `add_tensor(name, data, inds)`, `add_tensor_auto(data, inds)` |
+| `MPS` | Finite 1D matrix product state | `product_state`, `zero_state`, `ghz_state`, `from_statevector` |
+| `MPO` | 1D matrix product operator, tensors shaped `(D_l, in, out, D_r)` | `identity`, `product_operators`, `from_dense_matrix`, `from_density_matrix`, `heisenberg`, `from_pauli_terms` |
+| `TTN` | Balanced binary tree | `product_state`, `zero_state`, `from_statevector`, `random_tree` |
+| `PEPS` | 2D square grid `Lx x Ly` | `product_state`, `zero_state`, `random_peps`, `from_grid`, `from_mps`, `from_statevector` |
+| `PEPS3D` | 3D cubic grid `Lx x Ly x Lz` | Same surface as `PEPS` with three grid axes |
+| `MERA` | Binary MERA (unitaries, isometries, top tensor) | `random`, `from_arrays` |
+
+`MPS`, `TTN`, `PEPS` and `PEPS3D` share the gate-application surface:
+`apply_gate(U, qubits, *, max_bond=None, cutoff=0.0)`,
+`apply_one_site_gate(U, q)`, `apply_two_site_gate(U, qubits, *, max_bond=None, cutoff=0.0)`,
+`apply_circuit(circuit, *, max_bond=None, cutoff=0.0, params=None)` and `compress(...)`.
+`MPS` adds `canonicalize(center=0)`, `to_density_matrix()`, `overlap(other)`,
+`expectation_mpo(mpo)`, `schmidt_values(bond)` and `entanglement_entropy(bond)`.
+
+Every pure-state ansatz (`MPS`, `TTN`, `PEPS`, `PEPS3D`, `MERA`) exposes
+`to_statevector()` / `to_dense()`, `norm()` / `norm_squared()`,
+`expectation(observable, *, normalize=True)`, `probabilities()`,
+`sample(shots=1000, seed=None)`, `fidelity(other)`, `copy()`, `num_parameters()`,
+`nbytes()`, `bond_dimensions` / `max_bond_dimension` and `num_parameters_of()`.
+`MERA` is read-only with respect to circuits: it is constructed from arrays and
+supports contraction, expectation and sampling, not gate application. `MPO` adds
+`to_dense_matrix()`, `trace()`, `add()`, `scale()`, `multiply()` / `@`, `apply(mps)`
+and `expectation(mps)`.
+
+## Quickstart
+
+### MPS: evolve a circuit and query an observable
+
+```python
+import numpy as np
+import superfermion as sf
+from superfermion.tensor_networks import MPS
+
+qc = sf.Circuit(4).h(0).cnot(0, 1).ry(0.3, 2).cnot(2, 3)
+
+mps = MPS.zero_state(4).apply_circuit(qc, max_bond=32)
+print(mps.max_bond_dimension)                              # 2
+print(round(mps.norm(), 12))                               # 1.0
+print(round(float(np.real(mps.expectation("ZZII"))), 6))   # 1.0
+
+exact = np.asarray(
+    sf.run(qc, shots=1, method="statevector").statevector, dtype=np.complex128
+).reshape(-1)
+print(round(mps.fidelity(exact), 12))                      # 1.0
+```
+
+### MPO: Pauli-term builder and expectations
+
+`MPO.from_pauli_terms` builds a minimal-bond MPO directly from Pauli strings (or any
+Superfermion observable spelling) without densifying; `MPO.heisenberg` is a specialized
+open-boundary isotropic Heisenberg builder.
+
+```python
+import numpy as np
+from superfermion.tensor_networks import MPO, MPS
+
+obs = {"ZZI": 0.4, "IZZ": 0.4, "XXI": 0.2, "IXX": 0.2}
+mpo = MPO.from_pauli_terms(obs, 3)
+print(mpo.max_bond_dimension)                                    # 3
+print(round(float(np.real(mpo.expectation(MPS.ghz_state(3)))), 6))  # 0.8
+print(mpo.to_dense_matrix().shape)                               # (8, 8)
+
+heis = MPO.heisenberg(6, coupling=0.25)
+print(heis.max_bond_dimension)                                   # 5
+print(round(float(np.real(heis.expectation(MPS.zero_state(6)))), 6))  # 1.25
+```
+
+### TTN and MERA
+
+```python
+import superfermion as sf
+from superfermion.tensor_networks import TTN, MERA
+
+ttn = TTN.zero_state(8).apply_circuit(sf.Circuit(8).h(0))
+print(ttn.num_nodes, round(ttn.norm(), 12))        # 15 1.0
+
+mera = MERA.random(8, bond_dim=2, seed=7)
+print(mera.num_parameters, round(mera.norm(), 12)) # 164 1.0
+print(mera.check_isometries())   # dict of unitarity / isometry / top-norm residuals
+```
+
+### PEPS and PEPS3D
+
+```python
+import numpy as np
+import superfermion as sf
+from superfermion.tensor_networks import PEPS, PEPS3D
+
+peps = PEPS.random_peps(3, 3, bond_dim=2, seed=7)
+print(peps.bond_dimensions)      # 12 virtual bonds, each of dimension 2
+print(round(float(np.real(peps.expectation("Z" + "I" * 8))), 6))  # -0.847848
+
+qc2 = sf.Circuit(4).h(0).cnot(0, 1).cnot(2, 3)
+peps2 = PEPS.zero_state(2, 2).apply_circuit(qc2)
+print(peps2.Lx, peps2.Ly)        # 2 2
+
+p3 = PEPS3D.random_peps(2, 2, 2, bond_dim=2, seed=7)
+print(p3.num_parameters)         # 128
+```
+
+### Generic contraction with `TensorNetwork`
+
+`TensorNetwork` holds named dense tensors with arbitrary hashable index labels and
+contracts them through an `opt_einsum` plan; `contraction_info` reports the estimated
+cost and path.
+
+```python
+import numpy as np
+from superfermion.tensor_networks import TensorNetwork
+
+tn = TensorNetwork()
+tn.add_tensor("A", np.ones((2, 3)), ["i", "j"])
+tn.add_tensor("B", np.ones((3, 4)), ["j", "k"])
+
+print(tn.open_indices)                  # ['i', 'k']
+print(tn.contraction_info(["i", "k"]))  # (8.0, [(0, 1)]) - opt_einsum cost and path
+print(tn.contract(["i", "k"]).shape)    # (2, 4)
+```
+
+## Bridging to Superfermion backends
+
+The bridge functions live in `superfermion.tensor_networks` and accept standard
+`RunResult` objects, Rust `State` handles, `PurePythonState`, NumPy arrays, existing
+tensor networks and `sf.cat` handles.
+
+### Importing states: `from_sf_state` and `from_sf_cat`
+
+`from_sf_state(obj, ansatz="mps", bond_dim=None, *, cutoff=0.0, grid_shape=None, circuit=None, params=None)`
+accepts a `RunResult` from any backend, a Rust `State`, a Rust `evolve_mps` handle,
+a `PurePythonState`, a NumPy vector/matrix, or an existing tensor network.
+`ansatz` is `"mps"`, `"ttn"`, `"peps"` or `"mpo"`; PEPS defaults to a `(1, n)` grid
+unless `grid_shape=(Lx, Ly)` is given. Stabilizer states carry no dense amplitudes,
+so they require `circuit=` and are converted by exact pure-Python simulation.
+A mixed density matrix converts only to `"mpo"`; extracting a pure state raises
+`ValueError`, and `"mera"` raises `NotImplementedError`.
+
+```python
+import numpy as np
+import superfermion as sf
+from superfermion.tensor_networks import from_sf_state
+
+qc = sf.Circuit(4).h(0).cnot(0, 1).ry(0.3, 2).cnot(2, 3)
+
+res = sf.run(qc, shots=16, method="statevector")
+mps = from_sf_state(res, "mps")
+ttn = from_sf_state(res, "ttn")
+peps = from_sf_state(res, "peps", grid_shape=(2, 2))
+print(peps.Lx, peps.Ly)                                  # 2 2
+
+rho_res = sf.run(qc, shots=16, method="density_matrix")
+mpo = from_sf_state(rho_res, "mpo")
+print(np.round(np.trace(mpo.to_dense_matrix()), 6))       # (1+0j)
+
+ghz = sf.Circuit(3).h(0).cnot(0, 1).cnot(1, 2)
+stab = sf.run(ghz, shots=16, method="stabilizer")
+stab_mps = from_sf_state(stab, "mps", circuit=ghz)       # stabilizer needs circuit=
+```
+
+`from_sf_cat(handle, ansatz="mps", bond_dim=None, *, cutoff=0.0, params=None, circuit=None, grid_shape=None)`
+converts an `sf.cat` handle in any mode. The `statevector`, `dm` / `density_matrix`
+and `mps` modes are simulated through `handle.simulate(values)`; `stabilizer` and
+`clifford` handles require `circuit=`. A symbolic handle requires `params=` (missing
+values raise `ValueError`).
+
+```python
+import superfermion as sf
+from superfermion.tensor_networks import from_sf_cat
+
+qc = sf.Circuit(4).h(0).cnot(0, 1).ry(0.3, 2).cnot(2, 3)
+handle = sf.cat(qc, mode="statevector")
+mps = from_sf_cat(handle, "mps")
+
+theta = sf.param("theta")
+csym = sf.Circuit(2).ry(theta, 0).cx(0, 1)
+sym_handle = sf.cat(csym, mode="statevector")
+sym_mps = from_sf_cat(sym_handle, "mps", params={"theta": 0.63})
+```
+
+### Exporting networks: `to_sf_state`
+
+`to_sf_state(tn, *, path="auto", normalize=True)` turns a tensor network back into a
+state handle. `MPS`, `TTN`, `PEPS`, `PEPS3D` and `MERA` convert through their state
+vector; `MPO` converts through its dense matrix as a density matrix (trace-normalised
+by default). `path="python"` returns a `PurePythonState`, `path="rust"` returns the
+native Rust `sf.State`, and `path="auto"` prefers Rust and falls back to Python when
+the extension is unavailable.
+
+```python
+import superfermion as sf
+from superfermion.tensor_networks import from_sf_state, to_sf_state
+
+qc = sf.Circuit(4).h(0).cnot(0, 1).ry(0.3, 2).cnot(2, 3)
+mps = from_sf_state(sf.run(qc, shots=1, method="statevector"), "mps")
+
+py_state = to_sf_state(mps, path="python")   # PurePythonState
+rust_state = to_sf_state(mps, path="rust")   # Rust sf.State
+print(type(py_state).__name__, type(rust_state).__name__)   # PurePythonState State
+print(py_state.method, rust_state.method)                  # statevector statevector
+
+dm_mpo = from_sf_state(sf.run(qc, shots=8, method="density_matrix"), "mpo")
+dm_state = to_sf_state(dm_mpo, path="python")
+print(dm_state.method, dm_state.to_density_matrix().shape)  # density_matrix (16, 16)
+```
+
+### Evolving circuits and simulating: `evolve_circuit` and `simulate_tn`
+
+`evolve_circuit(circuit, ansatz="mps", bond_dim=64, *, path="python", params=None, grid_shape=None, cutoff=0.0, initial_state=None)`
+returns a pure tensor network for `ansatz` in `"mps"`, `"ttn"`, `"peps"` or
+`"peps3d"` (`"mera"` and `"mpo"` raise `NotImplementedError`). `bond_dim=None` means
+untruncated. `path="python"` applies gates gate-by-gate on the tensor network;
+`path="rust"` evolves the native Rust MPS through `QuantumDAG.evolve_mps`, while TTN,
+PEPS and PEPS3D are decomposed deterministically from the exact Rust statevector
+(which requires `n <= 20`); `path="auto"` prefers Rust. `grid_shape` sets the PEPS
+`(Lx, Ly)` grid (default `(1, n)`) or PEPS3D `(Lx, Ly, Lz)` grid (default
+`(1, 1, n)`). `initial_state` accepts a pure tensor network, a state handle or a
+dense state vector; density-matrix inputs raise `ValueError`. On the Rust path an
+initial state is applied through the exact dense circuit unitary and is capped at
+`n <= 10`; the Python path has no such cap.
+
+`simulate_tn(circuit, ansatz="mps", bond_dim=64, *, path="python", params=None, shots=0, seed=None, cutoff=0.0, grid_shape=None, initial_state=None, return_tn=False)`
+returns a standard `RunResult` (`counts`, exact `probabilities`, `state`,
+`statevector`, `expectation`, `variance`, `mutual_info`) whose `metadata` records
+the tensor-network footprint: `ansatz`, resolved `path` (`"python"` or `"rust"`),
+`n_qubits`, `backend` (`sf-tn-python` or `sf-tn-rust`), `method` (`tn-<ansatz>`),
+`bond_dim`, `num_parameters`, `bond_dimensions`, `max_bond_dimension`,
+`discarded_weight`, `truncation_events`, `grid_shape`, `parameter_values` and
+`state_method`. With `shots=0` (the default) counts are empty and probabilities are
+exact; pass `shots > 0` to sample. The Python path stores a `PurePythonState` in
+`result.state`; the Rust path stores a native `sf.State`. `return_tn=True` returns
+`(result, tn)`.
+
+```python
+import superfermion as sf
+from superfermion.tensor_networks import evolve_circuit, simulate_tn
+
+qc = sf.Circuit(4).h(0).cnot(0, 1).ry(0.3, 2).cnot(2, 3)
+
+tn_py = evolve_circuit(qc, "mps", bond_dim=32)                      # path="python" default
+tn_rust = evolve_circuit(qc, "mps", bond_dim=32, path="rust")
+peps = evolve_circuit(qc, "peps", bond_dim=4, path="python", grid_shape=(2, 2))
+print(type(tn_py).__name__, type(tn_rust).__name__, peps.Lx, peps.Ly)  # MPS MPS 2 2
+
+res, tn = simulate_tn(qc, "mps", bond_dim=32, path="python",
+                      shots=128, seed=7, return_tn=True)
+print(sum(res.counts.values()))              # 128
+print(res.metadata["backend"])               # sf-tn-python
+print(res.metadata["method"])                # tn-mps
+print(res.metadata["max_bond_dimension"])    # 2
+print(res.metadata["discarded_weight"])      # 0.0
+print(type(res.state).__name__)              # PurePythonState
+```
+
+Symbolic circuits work through `params=` on both functions and raise `ValueError`
+when a parameter is left unbound:
+
+```python
+import superfermion as sf
+from superfermion.tensor_networks import simulate_tn
+
+theta = sf.param("theta")
+csym = sf.Circuit(3).ry(theta, 0).cx(0, 1).cx(1, 2)
+res = simulate_tn(csym, "mps", bond_dim=16, path="python",
+                  params={"theta": 0.47}, shots=32, seed=3)
+print(res.metadata["parameter_values"])      # {'theta': 0.47}
+```
+
+### `PurePythonState`
+
+`PurePythonState` is a NumPy-backed statevector or density matrix with the `sf.State`
+API (`device == "python"`): `method`, `shape`, `numpy()`, `to_density_matrix()`,
+`copy()`, `probabilities()`, `sample(shots=1000, seed=None)`, `expectation()`,
+`variance()`, `purity()`, `norm_squared()`, `entropy()`, `partial_trace(keep_qubits)`,
+`mutual_info(wires_a, wires_b)`, `mean_z()` and `fidelity(other)`. Construct it with
+`PurePythonState(psi, n)` or `PurePythonState(rho, n, kind="density_matrix")`
+(`kind="dm"` is accepted as an alias; a flat `4**n` buffer is also accepted).
+`mean_z()` is statevector-only and raises `NotImplementedError` on density matrices;
+`fidelity` requires compatible kinds. It is what the Python path returns from
+`to_sf_state` and `simulate_tn`.
+
+```python
+import numpy as np
+from superfermion.tensor_networks import PurePythonState
+
+psi = np.array([1, 0, 0, 1], dtype=np.complex128) / np.sqrt(2)
+state = PurePythonState(psi, 2)
+print(state.method, state.device, state.shape)               # statevector python (4,)
+print(round(float(np.real(state.expectation("ZZ"))), 12))    # 1.0
+
+rho = np.outer(psi, psi.conj())
+mixed = PurePythonState(rho, 2, kind="density_matrix")
+print(mixed.method, mixed.shape, round(mixed.purity(), 12))  # density_matrix (4, 4) 1.0
+```
+
+## Fast paths and limits
+
+- **`MPO.from_pauli_terms` fast path.** Untruncated builds (`max_bond=None`,
+  `cutoff <= 0`) use an additive fast path: Python-dict suffix-state ids computed right
+  to left, a real `float64` SVD when all coefficients are real, inline `prune_tol`
+  rank pruning with the same discarded-weight accounting, and a cached Pauli-basis
+  contraction. Truncating or degenerate cases keep the reference TT-SVD path; both
+  produce the same minimal bond ranks, discarded weight / events and dense tensors.
+- **MERA double-layer contractions.** `MERA` norms and expectation values at `n = 16`
+  contract a 120-distinct-index double-layer network through the general
+  integer-labeled `opt_einsum` planned contraction path, lifting the former
+  62-distinct-index string-subscript ceiling. PEPS / PEPS3D / MERA contractions are
+  exact double-layer contractions, so their cost grows quickly with lattice size and
+  bond dimension; the ansatze target small and medium grids.
+- **Interop coverage.** `from_sf_state` accepts `"mps"`, `"ttn"`, `"peps"` and
+  `"mpo"` (not `"mera"`, which raises `NotImplementedError`); `evolve_circuit` and
+  `simulate_tn` accept `"mps"`, `"ttn"`, `"peps"` and `"peps3d"` (not `"mera"` or
+  `"mpo"`). On the Rust path, TTN/PEPS/PEPS3D densify the Rust statevector
+  (`n <= 20`), and supplying `initial_state` applies an exact dense unitary
+  (`n <= 10`); use `path="python"` or `ansatz="mps"` for larger circuits.
+- **Random instances.** `random_tree`, `random_peps`, and `MERA.random` use NumPy RNG
+  streams seeded by `seed`; random networks are not instance-matched against other
+  frameworks' RNGs (see the benchmark limitations).
+
+## Benchmarks
+
+The pre-registered `sf-tn-h2h-v1` head-to-head suite in
+`benchmarks/tensor_networks_head_to_head` compares these ansatze with Qiskit Aer,
+quimb, TeNPy, ITensor / ITensorNetworks, the `tensor-network` contraction library,
+PennyLane and Cirq across 50 rows (MPS, MPO, TTN, 2D/3D PEPS, MERA, mid-circuit
+measurement, generic contraction and accuracy sweeps). Pooled paired-block medians
+over two sessions give 37 WIN / 0 LOSS / 9 TIE / 4 UNKNOWN rows and 74 WIN / 9 TIE /
+1 UNKNOWN of 84 peer comparisons. Read the caveats before quoting numbers: three
+accuracy-sweep rows (`mps_bond_tvd_n16_chi2`, `peps2d_circuit_3x3_l4_chi2`,
+`mps_bond_exp_n200_chi8`) miss the pre-registered accuracy target for every engine;
+Aer's median is faster on three MPS rows (0.84x to 0.87x, inside the TIE band); timed
+scopes vary by row; measurements are from a single Windows host with single-thread
+libraries and are not an industry-standard benchmark. Full tables, accuracy gates
+and limitations are on the
+[Performance Benchmarks](/docs/reference/performance#tensor-network-head-to-head-benchmark)
+page and in `benchmarks/tensor_networks_head_to_head/results/report.md`.
+
+## See also
+
+- [Performance Benchmarks](/docs/reference/performance#tensor-network-head-to-head-benchmark)
+- [Framework Interop](/docs/guides/interop#tensor-network-interop)
+- [Mid-Circuit Measurement & Feed-Forward](/docs/guides/mid-circuit)
+- [API Reference](/docs/reference/api)

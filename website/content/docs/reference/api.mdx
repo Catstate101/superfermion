@@ -400,6 +400,16 @@ qubits, `Circuit.to_ir()` returns the compatibility DAG described under
 circuits with `sf.run(..., method="statevector")`, or decompose the matrix into
 gates of at most three qubits before compiling a handle.
 
+`QuantumDAG.simulate_dynamic` (the trajectory engine behind statevector
+mid-circuit measurement and feed-forward) uses an additive fast path that hoists
+the maximal unconditional deterministic gate prefix out of the shot loop and
+runs each post-prefix trajectory on a compact state that drops collapsed qubits.
+For fixed seeds the result is bit-identical to legacy trajectory replay (same RNG
+draws, summation order and output orientation); set `SF_DYNAMIC_LEGACY=1` to force
+the legacy path. The MPS trajectory path (`simulate_dynamic_mps`) is separate and
+unaffected. Measured speedups are in
+[Performance and the fast path](/docs/guides/mid-circuit#performance-and-the-fast-path).
+
 ---
 
 ## 5. Compilation — `sf.compile()`
@@ -710,7 +720,7 @@ print(rep.syndrome_map())        # [[0, 1], [1, 2], [2, 3], [3, 4]] (check -> da
 circuit = rep.build(rounds=3)    # 3 repeated syndrome-extraction rounds
 ```
 
-See the **[QEC Guide](/docs/guides/qec)** for all 10 codes and 4 decoders.
+See the **[QEC Guide](/docs/guides/qec)** for all 11 codes and 6 decoders.
 
 ---
 
@@ -901,6 +911,80 @@ See the **[ML Integration Guide](/docs/guides/ml-frameworks)** for complete exam
 
 ---
 
+## 17. Tensor Networks — `superfermion.tensor_networks`
+
+An additive subpackage of pure NumPy/opt_einsum tensor-network ansatze and bridges
+to every Superfermion backend on both the Python and Rust paths. Importing it never
+modifies existing modules or the Rust extension. Worked examples live in the
+[Tensor Networks guide](/docs/guides/tensor-networks).
+
+### Ansatze
+
+| Class | Constructors | Core operations |
+|---|---|---|
+| `TensorNetwork` | `add_tensor(name, array, indices)` | `contract(output_indices, optimize="auto")`, `contraction_info(output_indices)`, `to_dense()`; properties `open_indices`, `all_indices`, `bond_indices`, `num_tensors`, `num_parameters`, `nbytes` |
+| `MPS` | `zero_state(n)`, `product_state(states)`, `ghz_state(n)`, `from_statevector(...)` | `apply_circuit(circuit, max_bond=...)`, `apply_gate(...)`, `compress(...)`, `expectation(pauli)`, `expectation_mpo(mpo)`, `norm()`, `fidelity(other)`, `entanglement_entropy(bond)`, `to_statevector()`, `sample(shots, seed)`; properties `max_bond_dimension`, `bond_dimensions`, `num_parameters` |
+| `MPO` | `from_pauli_terms(observable, n_qubits, *, max_bond=None, cutoff=0.0, prune_tol=1e-12)`, `heisenberg(n_qubits, coupling=0.25)`, `identity(n)`, `from_dense_matrix(...)` | `apply(mps, ...)`, `expectation(mps)`, `compress(...)`, `to_dense_matrix()`, `trace()`, `add(other)`, `scale(factor)`, `multiply(other)`; property `max_bond_dimension` |
+| `TTN` | `zero_state(n)`, `product_state(states)`, `random_tree(n, bond_dim=2, seed=...)`, `from_statevector(...)` | `apply_circuit(...)`, `compress(...)`, `norm()`, `expectation(pauli)`, `fidelity(other)`, `to_statevector()`, `sample(shots, seed)`; properties `num_nodes`, `max_bond_dimension`, `num_parameters` |
+| `PEPS` | `zero_state(Lx, Ly)`, `product_state(grid)`, `random_peps(Lx, Ly, bond_dim=2, seed=...)`, `from_grid(...)`, `from_mps(...)`, `from_statevector(...)` | `apply_circuit(...)`, `norm()`, `norm_squared()`, `expectation(pauli)`, `fidelity(other)`, `to_statevector()`, `sample(...)`; attributes `Lx`, `Ly`; properties `bond_dimensions`, `num_parameters` |
+| `PEPS3D` | `zero_state(Lx, Ly, Lz)`, `product_state(grid)`, `random_peps(Lx, Ly, Lz, bond_dim=2, seed=...)`, `from_grid(...)` | `apply_circuit(...)`, `norm()`, `norm_squared()`, `expectation(pauli)`, `fidelity(other)`, `to_statevector()`, `sample(...)`; attributes `Lx`, `Ly`, `Lz`; properties `bond_dimensions`, `num_parameters` |
+| `MERA` | `random(n, bond_dim=2, seed=...)`, `from_arrays(...)` | `norm()`, `norm_squared()`, `expectation(pauli)`, `fidelity(other)`, `to_statevector()`, `to_dense()`, `check_isometries()`, `parameter_arrays()`, `sample(...)`; properties `bond_dimensions`, `num_parameters` |
+
+### Interoperability
+
+| Function | Purpose |
+|---|---|
+| `from_sf_state(obj, ansatz="mps", bond_dim=None, *, cutoff=0.0, grid_shape=None, circuit=None, params=None)` | Convert an `sf.run` result, state or density matrix into `"mps"`, `"ttn"`, `"peps"` or `"mpo"` |
+| `from_sf_cat(handle, ansatz="mps", bond_dim=None, *, cutoff=0.0, params=None, circuit=None, grid_shape=None)` | Convert a compile-once `sf.cat` handle, including symbolic parameter binding |
+| `from_rust_mps(mps_state, max_bond=None, cutoff=0.0)` | Convert a Rust `evolve_mps` handle into a Python `MPS` |
+| `to_sf_state(tn, *, path="auto", normalize=True)` | Export an ansatz as `PurePythonState` (`path="python"`) or Rust `State` (`path="rust"`); an `MPO` converts through its dense matrix as a density matrix |
+| `evolve_circuit(circuit, ansatz="mps", bond_dim=64, *, path="python", params=None, grid_shape=None, cutoff=0.0, initial_state=None)` | Evolve a circuit into a tensor network; accepts `"mps"`, `"ttn"`, `"peps"` and `"peps3d"` |
+| `simulate_tn(circuit, ansatz="mps", bond_dim=64, *, path="python", params=None, shots=0, seed=None, cutoff=0.0, grid_shape=None, initial_state=None, return_tn=False)` | Evolve and sample into a standard `RunResult` with tensor-network metadata (`backend`, `method`, `max_bond_dimension`, `discarded_weight`, ...); `return_tn=True` returns `(RunResult, tn)`. With `shots=0` it returns exact probabilities and empty counts |
+| `PurePythonState(data, n_qubits=None, kind="statevector")` | NumPy-backed `State` API (`device == "python"`) for statevector (`kind="statevector"`) or density matrix (`kind="density_matrix"` / `"dm"`) |
+
+```python
+import superfermion as sf
+from superfermion.tensor_networks import MPO, MPS, simulate_tn, to_sf_state
+
+qc = sf.Circuit(4).h(0).cnot(0, 1).ry(0.3, 2).cnot(2, 3)
+mps = MPS.zero_state(4).apply_circuit(qc, max_bond=32)
+print(mps.max_bond_dimension, mps.expectation("ZZII"))        # 2 1.0
+
+state = to_sf_state(mps, path="rust")
+print(type(state).__name__, state.method)                      # State statevector
+
+obs = {"ZZI": 0.4, "IZZ": 0.4, "XXI": 0.2, "IXX": 0.2}
+mpo = MPO.from_pauli_terms(obs, 3)
+print(mpo.max_bond_dimension, mpo.to_dense_matrix().shape)     # 3 (8, 8)
+
+res = simulate_tn(qc, "mps", bond_dim=32, shots=128, seed=7)
+print(res.metadata["backend"], res.metadata["method"],
+      sum(res.counts.values()))                                # sf-tn-python tn-mps 128
+```
+
+### Fast paths and limits
+
+- `MPO.from_pauli_terms` uses an additive fast path for untruncated builds
+  (`max_bond=None` and `cutoff <= 0`): Python-dict suffix-state ids computed right
+  to left, a real `float64` SVD when all coefficients are real, inline
+  `prune_tol` rank pruning with the same discarded-weight accounting, and a cached
+  Pauli-basis contraction. Truncated or degenerate builds fall back to the
+  reference TT-SVD; both paths produce the same minimal bond ranks, discarded
+  weight and events and dense tensors.
+- `MERA` norm and expectation contractions at `n = 16` evaluate a
+  120-distinct-index double-layer network through the integer-labeled
+  `opt_einsum` planner, lifting the former 62-distinct-index string-subscript
+  limit.
+- `from_sf_state` accepts `"mps"`, `"ttn"`, `"peps"` and `"mpo"` (`"mera"` raises
+  `NotImplementedError`); stabilizer results require `circuit=` (omitting it raises
+  `ValueError`), and a mixed density matrix cannot be converted to a pure-state
+  ansatz (`ValueError`). On the Rust path, TTN/PEPS/PEPS3D densify the statevector
+  for `n <= 20`, and `initial_state` applies an exact dense unitary for `n <= 10`.
+- Protocol, verdicts, accuracy targets and caveats:
+  [Tensor-Network Head-to-Head Benchmark](/docs/reference/performance#tensor-network-head-to-head-benchmark).
+
+---
+
 ## API Map
 
 ```
@@ -979,4 +1063,14 @@ sf.NoiseModel()                     Noise model for density matrix sim
 sf.ErrorChannel                     Reusable error channel (Kraus / unitary / reset)
 sf.DeviceExecutor                   Protocol for device targets
 sf.LocalTracker                     File-based experiment tracker
+
+superfermion.tensor_networks       Native tensor-network ansatze (additive)
+  MPS / MPO                        Matrix product states / operators
+  TTN / MERA                       Tree tensor network / binary MERA
+  PEPS / PEPS3D                    2D / 3D projected entangled pair states
+  TensorNetwork                    Generic labeled contraction graph
+  from_sf_state / from_sf_cat      State or handle -> tensor network
+  to_sf_state                      Tensor network -> State / PurePythonState
+  evolve_circuit / simulate_tn     Circuit evolution and sampling through a TN ansatz
+  PurePythonState                  NumPy-backed State (statevector / density_matrix)
 ```

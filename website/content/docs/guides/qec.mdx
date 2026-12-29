@@ -1,9 +1,9 @@
 ---
 title: "Quantum Error Correction"
-description: "10 stabilizer codes + 4 decoders for quantum error correction in Superfermion."
+description: "11 stabilizer codes + 6 decoders for quantum error correction in Superfermion."
 ---
 
-Superfermion provides a comprehensive QEC toolkit: 10 quantum error correction codes and 4 decoders, all backed by Rust performance.
+Superfermion provides a comprehensive QEC toolkit: 11 quantum error correction codes and 6 decoders, with native general-graph decoding backed by Rust.
 
 ## Codes
 
@@ -16,6 +16,7 @@ from superfermion.qec import (
     SteaneCode,
     BaconShorCode,
     SurfaceCode2D,
+    RotatedSurfaceCode,
     ToricCode2D,
     ColorCode,
     HoneycombCode,
@@ -30,10 +31,11 @@ from superfermion.qec import (
 | `ShorCode` | 9 | CSS | 9-qubit code concatenating 3-qubit bit/phase flip |
 | `SteaneCode` | 7 | CSS | 7-qubit CSS code from Hamming [7,4,3] |
 | `BaconShorCode` | configurable | Subsystem | Subsystem code, gauge qubits tolerate errors |
-| `SurfaceCode2D` | configurable | Topological | Planar surface code on 2D grid |
-| `ToricCode2D` | configurable | Topological | Toric code with periodic boundaries |
-| `ColorCode` | configurable | Topological | 2D color code with transversal T gate |
-| `HoneycombCode` | configurable | Floquet | Dynamical code with weight-2 checks |
+| `SurfaceCode2D` | configurable | CSS | Legacy distance-d generalization of Shor's `[[9,1,3]]` code on a `d x d` layout (not a planar patch) |
+| `RotatedSurfaceCode` | `d*d` (any integer `d >= 2`) | Topological | Rotated planar surface code `[[d*d, 1, d]]` (odd and even distances) |
+| `ToricCode2D` | `2*L*L` | Topological | Toric code with periodic boundaries (`k = 2`) |
+| `ColorCode` | configurable | Topological | Face-check color code; distance 3 gives the `[[7,1,3]]` Steane faces |
+| `HoneycombCode` | even `n_data >= 4` | Floquet | Two-phase Floquet code on a ring with weight-4 faces |
 | `HypercubeCode4D` | configurable | LDPC | 4D hypercube product code |
 | `GenericCSSCode` | configurable | CSS | Custom CSS code from X/Z check matrices |
 
@@ -61,6 +63,43 @@ correction = decoder.decode(syndrome)
 print(f"Correction: {correction}")
 ```
 
+### Rotated planar surface code
+
+`RotatedSurfaceCode` is a genuine planar topological patch for every integer distance
+`d >= 2` (odd and even; `[[d*d, 1, d]]`; `n_data = d*d`, `n_ancilla = d*d - 1`). Data qubits
+sit on a `d x d` grid, bulk plaquettes carry weight-4 checks, and weight-2
+boundary checks close the patch. For odd `d` the X and Z sectors each have
+`(d*d - 1) // 2` checks; for even `d` one sector keeps the extra bulk face and
+boundary weight-2 checks are chosen by face colour so the same construction
+works for both parities. Tests cover parameters for `d = 2..7`, brute-force
+distance for `d = 2, 3, 4, 5`, and single-Pauli corrections for even `d = 2, 4`.
+
+```python
+from superfermion.qec import RotatedSurfaceCode, MWPMDecoder
+
+code = RotatedSurfaceCode(distance=3)          # [[9, 1, 3]]
+x_checks, z_checks = code.stabilizers()        # 4 X checks, 4 Z checks
+print(f"data={code.n_data}, ancilla={code.n_ancilla}")
+
+# Build a decoder from the Z-check supports. An X error on data qubit 4
+# flips exactly the Z checks whose support contains qubit 4.
+syndrome = [1 if 4 in check else 0 for check in z_checks]
+decoder = MWPMDecoder(code.n_data, z_checks)
+correction, info = decoder.decode_with_info(syndrome)
+print(correction)                               # [(4, 'X')]
+print(info["engine"], info["syndrome_valid"])   # native-graph-mwpm True
+print(info["fallback_used"])                    # False
+
+x_logicals, z_logicals = code.logical_operators()
+print(x_logicals, z_logicals)                   # [[0, 3, 6]] [[0, 1, 2]]
+```
+
+`SurfaceCode2D` is kept under its historical name; it implements the
+distance-`d` generalization of Shor's code rather than a planar patch, so use
+`RotatedSurfaceCode` for rotated planar surface-code layouts. `ToricCode2D`
+also exposes `logical_operators()` (two weight-`L` loops per sector) because it
+encodes `k = 2` logical qubits.
+
 ### Repetition code
 
 `RepetitionCode` supports any length `n >= 2` and optional repeated
@@ -81,10 +120,38 @@ dec = MWPMDecoder.for_repetition(5)  # ML-optimal chain decoding
 
 | Decoder | Algorithm | Best For |
 |---------|-----------|----------|
-| `MWPMDecoder` | Minimum-Weight Perfect Matching | Surface/Toric codes |
-| `UnionFindDecoder` | Union-Find clustering | Fast decoding with good threshold |
+| `MWPMDecoder` | Native graph MWPM (exact subset-DP matching up to 14 defects, exact Blossom-class matching above; optional weighted edges and erasures) | Surface, toric, repetition, and other graph-like CSS codes |
+| `UnionFindDecoder` | Native Union-Find cluster growth with leaf peeling (optional weighted edges and erasures) | Approximate graph-like CSS decoding; see the QEC scorecard |
 | `BPOSD_Decoder` | Belief Propagation + Ordered Statistics Decoding | LDPC codes, generic CSS |
 | `NeuralDecoder` | Neural network based | Custom training, noisy syndromes |
+| `CSSDecoder` | Independent X/Z sector decoding combined into X/Z/Y corrections (optional weights and erasures) | CSS codes with both X and Z sectors, including Y errors |
+| `DetectorErrorModelDecoder` | Native weighted detector-graph MWPM over a Stim detector error model | Circuit-level / spacetime decoding from Stim circuits or DEMs |
+
+Both `MWPMDecoder` and `UnionFindDecoder` build the decoding graph directly
+from `syndrome_qubit_map`: each syndrome check is a graph node, a data qubit
+touching one check becomes an edge to the boundary, and a data qubit touching
+two checks becomes an edge between them. For graph-like maps, MWPM pairs
+defects with shortest-path distances whose all-pairs distances and paths are
+precomputed at construction: matching uses exact subset DP up to 14 defects
+and an exact Blossom-class minimum-weight perfect matching above 14. Because
+that matching already yields a minimum-weight T-join, the graph-like MWPM path
+needs no separate coset search. The Union-Find path grows clusters in two
+phases, peels leaves, and minimizes weight inside the solution coset
+(exhaustively over `2**dim(ker H)` when `dim(ker H) <= 14`, greedy kernel
+descent above). Maps where a data qubit touches more than two checks (a
+hypergraph code such as Steane's `[[7,1,3]]`) use a GF(2) elimination solver
+instead of the graph routines and use the same coset-minimization bounds.
+Both graph decoders accept optional `weights=` (per-data-qubit edge costs) and
+decode-time `erasures=` (known erased qubit locations become zero-cost edges);
+see the weighted matching and erasure subsection below.
+
+`decode_with_info` reports the path that answered: `info["engine"]` is
+`"native-graph-mwpm"` or `"native-graph-uf"` on the native path, with
+`info["backend"] == "rust"` and `info["fallback_used"] is False`. When the native
+engine cannot produce a syndrome-consistent correction it returns `None`
+internally and the legacy pipeline (legacy Rust decoder, syndrome validation,
+BP+OSD fallback, Python minimum-weight repair) runs unchanged; in that case
+`info["fallback_used"]` records whether the BP+OSD fallback answered.
 
 ### Decoder Comparison
 
@@ -95,10 +162,10 @@ from superfermion.qec import SurfaceCode2D, MWPMDecoder, UnionFindDecoder
 code = SurfaceCode2D(distance=5)
 syndrome_qubit_map = [[i, (i + 1) % code.n_data] for i in range(code.n_ancilla)]
 
-# MWPM — accurate, moderate speed
+# MWPM — native minimum-weight graph decoder
 mwpm = MWPMDecoder(code.n_data, syndrome_qubit_map)
 
-# Union-Find — fast, slightly lower threshold
+# Union-Find — approximate cluster-growth decoder
 uf = UnionFindDecoder(code.n_data, syndrome_qubit_map)
 
 # Both return a list of (qubit_index, pauli_type) corrections
@@ -109,6 +176,178 @@ uf_correction = uf.decode(syndrome)
 print(f"MWPM correction: {mwpm_correction}")
 print(f"UF correction:   {uf_correction}")
 ```
+
+### Batch decoding
+
+`MWPMDecoder` and `UnionFindDecoder` also expose `decode_batch`, which calls
+the Rust batch entry point (`decode_batch_native`) in one call when the
+extension supports it:
+
+```python
+import numpy as np
+from superfermion.qec import RotatedSurfaceCode, MWPMDecoder
+
+code = RotatedSurfaceCode(distance=3)
+_x_checks, z_checks = code.stabilizers()
+decoder = MWPMDecoder(code.n_data, z_checks)
+
+# One syndrome per row: shape (n_shots, n_checks)
+syndromes = np.zeros((16, len(z_checks)), dtype=np.int32)
+syndromes[0, :] = [1 if 0 in check else 0 for check in z_checks]
+
+corrections = decoder.decode_batch(syndromes)
+print(decoder.last_info["engine"])          # native-graph-batch
+print(decoder.last_info["batch_size"])      # 16
+print(decoder.last_info["native_decoded"])  # 16
+```
+
+Shots the native batch path cannot handle fall back per shot through
+`decode_with_info`, so a batch can still return legacy-fallback corrections;
+`last_info["native_decoded"]` counts how many were answered natively.
+`decode_batch([])` returns `[]`.
+
+For high-throughput bursts, `decode_batch_dense` takes a contiguous uint8
+`(n_shots, n_checks)` array and returns a uint8 `(n_shots, n_data)` correction
+matrix from a single Rust call; an empty batch returns shape `(0, n_data)`:
+
+```python
+syndromes = np.zeros((16, len(z_checks)), dtype=np.uint8)
+syndromes[0, :] = [1 if 0 in check else 0 for check in z_checks]
+dense = decoder.decode_batch_dense(syndromes)
+print(dense.shape)                           # (16, 9)
+print(decoder.last_info["engine"])           # native-graph-batch-dense
+print(decoder.last_info["native_decoded"])   # 16
+```
+
+Both batch entry points fall back per shot for unsupported syndromes and report
+`last_info["native_decoded"]`. On the checked-in benchmark workload
+(`ToricCode2D(size=5)`, 10^4 syndromes at `p=0.05`), `decode_batch_dense` was
+8.08x faster than the list-based `decode_batch` (33.2 ms vs 268.6 ms median)
+with bit-identical corrections, 1,000,512 B vs 8,128,912 B `tracemalloc`
+Python-heap peaks, and an OS peak working set of 95.9 MB vs 119.5 MB
+(incremental 2.8 MB vs 23.9 MB, including Rust-side allocator buffers).
+Native dense batches parallelize independent shots with Rayon when
+`n_shots >= 32`; measured 8-thread speedups on 8 logical CPUs were 2.35x
+(toric `L = 5` dense), 1.90x (DEM `d = 5`) and 2.54x (DEM `d = 7`), i.e.
+sublinear. See `benchmarks/qec_scorecard/report.md` for the full scorecard
+and known losses.
+
+### Weighted matching and erasures
+
+`MWPMDecoder` and `UnionFindDecoder` accept per-data-qubit edge costs via
+`weights=` (probability-derived weights are `ln((1 - p) / p)`) and
+known-location erasures at decode time: erased qubits become zero-cost edges
+in the native graph. `decode`, `decode_with_info` and `decode_batch_dense` all
+take `erasures=`; single-shot calls take a list of qubit indices, while batch
+calls take either one shared list or a per-shot list of lists. `last_info`
+reports the total erasure entries as `erasures` (for a shared list, `shots`
+times the number of erased qubits).
+
+```python
+import numpy as np
+from superfermion.qec import RotatedSurfaceCode, MWPMDecoder
+
+code = RotatedSurfaceCode(distance=3)
+_x_checks, z_checks = code.stabilizers()
+p = np.full(code.n_data, 0.03)
+weights = np.log((1.0 - p) / p)
+decoder = MWPMDecoder(code.n_data, z_checks, weights=weights)
+
+syndrome = np.array([1 if 4 in c else 0 for c in z_checks], dtype=np.uint8)
+correction, info = decoder.decode_with_info(syndrome, erasures=[3])
+print(correction)
+print(info["engine"])        # native-graph-mwpm
+print(info["erasures"])      # 1
+
+batch = np.zeros((16, len(z_checks)), dtype=np.uint8)
+dense = decoder.decode_batch_dense(batch, erasures=[3])
+print(decoder.last_info["engine"])     # native-graph-batch-dense
+print(decoder.last_info["erasures"])   # 16
+```
+
+Weighted decoding matches exact weighted brute-force minimum-weight decoding on
+small codes (`tests/domain/test_qec_weighted_erasure.py`), and the scorecard
+reports failure-count parity with weighted PyMatching on 6/6 rotated/toric
+points (120,000 shots/decoder). Erasure decoding is verified exhaustively for
+small toric codes and matches static zero-weight PyMatching on the scorecard
+erasure workload (353/353 failures, 0/20,000 disagreements); dynamic per-shot
+erasure lists are Superfermion-only because PyMatching 2.4.0 exposes static
+weights only. Current weighted and erasure decode throughput is a known loss
+against PyMatching (1.16x-2.61x and 18.50x median-time ratios) and is recorded
+in `benchmarks/qec_scorecard/report.md`.
+
+### CSS dual-sector decoding
+
+`CSSDecoder` decodes X-type and Z-type checks independently and combines the
+two corrections into a single Pauli correction: a qubit corrected in both
+sectors becomes `Y`. `decode` / `decode_with_info` accept `syndrome_x`
+(length `len(x_checks)`, outcomes of X checks that detect Z errors) and
+`syndrome_z` (length `len(z_checks)`, outcomes of Z checks that detect X
+errors), plus optional `erasures_x` / `erasures_z`. The batch API
+`decode_batch_dense` returns a `(n_shots, n_data)` uint8 matrix with entries
+`0 = I`, `1 = X`, `2 = Z`, `3 = Y` (`dense_x | (dense_z << 1)`) and engine
+`css-batch-dense`:
+
+```python
+import numpy as np
+from superfermion.qec import CSSDecoder, RotatedSurfaceCode
+
+code = RotatedSurfaceCode(distance=3)
+x_checks, z_checks = code.stabilizers()
+css = CSSDecoder(x_checks, z_checks, n_data=code.n_data)
+
+# Z error on qubit 4 flips X checks; X error on qubit 0 flips Z checks.
+syndrome_x = np.array([1 if 4 in c else 0 for c in x_checks], dtype=np.uint8)
+syndrome_z = np.array([1 if 0 in c else 0 for c in z_checks], dtype=np.uint8)
+correction, info = css.decode_with_info(syndrome_x, syndrome_z)
+print(correction)             # X and Z entries; a qubit hit by both is Y
+print(info["engine"])         # css-sectors
+dense = css.decode_batch_dense(
+    syndrome_x.reshape(1, -1), syndrome_z.reshape(1, -1)
+)
+print(dense.shape, css.last_info["engine"])   # (1, 9) css-batch-dense
+```
+
+Exhaustive X, Z and Y patterns of weight `<= 2` are tested for rotated
+`d = 3, 5` and toric `L = 3, 5` in `tests/domain/test_qec_css_sectors.py`:
+100% syndrome validity, no fallbacks, and logical failure sets match the
+minimum-weight expectation.
+
+### Circuit-level Stim detector error models
+
+`DetectorErrorModelDecoder` builds a weighted detector graph from a Stim
+detector error model (a `stim.DetectorErrorModel`, a `stim.Circuit` converted
+with `decompose_errors=True`, or a DEM string). Each graphlike error component
+becomes an edge between two detectors or a detector and the boundary with
+weight `ln((1 - p) / p)`; parallel mechanisms on the same detector pair merge
+with `p' = p1(1-p2) + p2(1-p1)` and OR their observable masks; components with
+no detectors are skipped and counted in `stats`. `decode` returns the predicted
+observable bit array, and `decode_batch_dense` returns a
+`(n_shots, n_observables)` uint8 matrix with engine `detector-graph-batch-dense`
+(and Rayon parallelism for large batches):
+
+```python
+from superfermion.qec import DetectorErrorModelDecoder
+
+dem = DetectorErrorModelDecoder(
+    "error(0.01) D0 D1 L0\n"
+    "error(0.02) D0 L0\n"
+    "error(0.02) D1"
+)
+print(dem.n_detectors, dem.n_observables, dem.num_edges)
+prediction, info = dem.decode_with_info([1, 1])
+print(prediction, info["engine"])          # detector-graph-mwpm
+batch = dem.decode_batch_dense([[0, 0], [1, 1]])
+print(batch.shape, dem.last_info["engine"])  # (2, 1) detector-graph-batch-dense
+```
+
+On Stim rotated memory-Z circuits (`d = 3, 5, 7`, `rounds = d`, all four
+circuit noise channels set to `p`), the scorecard reports failure-count parity
+with PyMatching on 15/15 points (6 disagreements among 300,000 shots; identical
+detector samples and DEM), with pooled measured LER `d = 3: 1.260e-2`,
+`d = 5: 1.003e-2`, `d = 7: 7.220e-3`; no literature threshold is claimed.
+Decode throughput is a known loss on 12/15 points, and PyMatching builds the
+circuit graph faster on 15/15 points.
 
 ## QEC Manager
 
@@ -132,11 +371,83 @@ print(f"Code: {workflow['code']}, qubits: {workflow['qubits']}")
 print(f"Fidelity estimate: {workflow['fidelity_estimate']}")
 ```
 
+Registered code keys include `repetition`, `shor`, `steane`, `bacon_shor`,
+`css_generic`, `surface_2d`, `rotated_surface`, `hypercube_4d`, `toric_2d`,
+`color_code`, and `honeycomb`. `manager.get_code("rotated_surface", distance=3)`
+constructs the rotated planar patch.
+
 ## Rust Backend
 
-All QEC operations run in Rust (`sf-qec` crate). The Rust implementation:
+Native MWPM, Union-Find and detector-graph decoding run in the `sf-qec` crate,
+exposed to Python through the `sf-bindings` PyO3 extension
+(`superfermion._sf_core`). `BPOSD_Decoder`, `NeuralDecoder`, `CSSDecoder` and
+`DetectorErrorModelDecoder` live in the Python `superfermion.qec.decoders`
+module (the CSS and DEM classes dispatch to the native bindings).
 
-- **Stabilizer tableau** — word-packed representation for fast Clifford simulation
-- **Syndrome extraction circuits** — generated in Rust for each code
-- **Decoder algorithms** — MWPM (Blossom V), Union-Find (Delfosse-Nickerson), BP+OSD (Panteleev-Kalachev)
-- **Performance** — syndrome decoding at microsecond scale for distance < 10
+- **Native general-graph decoders** (`sf-qec/src/native.rs`) — MWPM (exact
+  subset-DP matching up to 14 defects, exact Blossom-class minimum-weight
+  perfect matching above, with precomputed all-pairs shortest paths) and
+  Union-Find (two-phase cluster growth with leaf peeling, followed by coset
+  weight minimization: exhaustive when `dim(ker H) <= 14`, greedy kernel
+  descent above). Graph-like MWPM skips the coset search because exact matching
+  gives a minimum-weight T-join. Hypergraph maps use a GF(2) elimination
+  solver with the same coset-minimization bounds. Weighted matching uses i64
+  fixed-point edge costs; known-location erasures set their edges to zero
+  cost.
+- **Legacy pipeline preserved** — the original Rust decoder, syndrome
+  validation, BP+OSD fallback, and Python minimum-weight repair still run
+  whenever the native engine returns `None`.
+- **Batch entry points** — `decode_batch_native` (list of corrections) and
+  `decode_batch_dense_native` (dense uint8 matrix) in Rust, plus
+  `decode_batch` and `decode_batch_dense` in Python, decode a batch in one call
+  with per-shot fallback and a summary in `last_info`. Dense batches of
+  `n_shots >= 32` run through Rayon in parallel.
+- **Detector-graph decoder** — `crates/sf-qec/src/detector_graph.rs` implements
+  weighted detector graphs with up to 64 observables, exact matching and a
+  Rayon-parallel dense batch; `PyDetectorGraphDecoder` in
+  `crates/sf-bindings/src/lib.rs` exposes it to `DetectorErrorModelDecoder`.
+- **Self-contained matching** — the weighted Blossom-class matching routine is
+  implemented in `sf-qec`; no external Blossom V library is used.
+- **Syndrome extraction circuits** — `build()` returns an `sf.Circuit`
+  assembled from the code's check lists (one ancilla per check).
+- **Measured validation** — `tests/domain/test_qec*.py` (117 tests) and
+  `cargo test -p sf-qec --release` (40 tests, including 13 `native::` and 8
+  `detector_graph::` tests with exact-DP cross-checks of the Blossom matching)
+  cover toric `L=5` weight-2 exhaustively (1276 syndromes: 0 logical failures
+  for both decoders, every correction weight `<= 2`), toric `L=3` weight-2
+  against the 18 ambiguous weight-2 patterns, rotated surface `d=3` and `d=5`
+  single errors, even-distance rotated patches `d=2, 4`, Steane hypergraph
+  single errors, weighted brute-force equivalence, erasure theory, exhaustive
+  CSS X/Z/Y weight-`<= 2` decoding, circuit-level DEM decoding, high-defect
+  shots, and batch/fallback behavior. The checked-in scorecard
+  `benchmarks/qec_scorecard/report.md` (script `run_qec_scorecard.py`, raw
+  `results.json`) compares native decoders with PyMatching 2.4.0 and Stim
+  1.16.0; measured headline results:
+  - **Code capacity** (rotated `d = 3..13`, `p = 0.02..0.10`, 20,000
+    shots/point, 600,000 shots/decoder, single-threaded): native MWPM matched
+    PyMatching failure counts on 30/30 points with 0/600,000 prediction
+    disagreements (parity); PyMatching was faster with SF/PM median-time ratio
+    1.05x-20.39x (statuses: win=0, parity=1, loss=29/30); Union-Find had
+    parity on 14/30 points and significant LER losses on 16/30, and was slower
+    on 30/30 (4.99x-153.66x).
+  - **Weighted** (rotated `d = 3, 5, 7`; toric `L = 3, 5, 7`; 20,000
+    shots/point, 120,000 shots/decoder): failure-count parity 6/6, 0/120,000
+    disagreements; throughput loss 6/6 (1.16x-2.61x).
+  - **Circuit-level Stim DEM** (`d = 3, 5, 7`, `p = 0.002..0.006`, 20,000
+    shots/point, 100,000 shots/distance/decoder): parity 15/15 with 6/300,000
+    prediction disagreements; pooled LER `d = 3` 1.260e-2, `d = 5` 1.003e-2,
+    `d = 7` 7.220e-3; decode statuses win=1, parity=2, loss=12/15
+    (0.88x-39.21x) and build-time loss 15/15 (2.46x-8.27x).
+  - **Erasure** (Toric `L = 5`, 4 erased qubits with P(X) = 0.5, 20,000
+    shots): SF erasure-aware 353 failures (LER 1.765e-2) vs no-erasure context
+    1131 (5.655e-2), equal to static zero-weight PyMatching (0/20,000
+    disagreements); throughput loss 18.50x. Dynamic per-shot erasure lists are
+    SF-only and not comparable in PyMatching 2.4.0.
+  - **Single-shot Python loop** (`d = 3, 5, 7`, 2000 shots each): parity 3/3
+    with 0/6000 disagreements; latency loss 3/3 (1.76x-2.20x).
+  - **Batch / memory / threads**: dense `decode_batch_dense` 8.08x faster than
+    the legacy list path (bit-identical, 1.0 MB vs 8.1 MB `tracemalloc`,
+    OS peak working set 95.9 MB vs 119.5 MB, incremental 2.8 MB vs 23.9 MB);
+    Rayon 8-thread speedups 2.35x / 1.90x / 2.54x (sublinear); `last_info`
+    `engine` values `native-graph-batch-dense`, `detector-graph-batch-dense`,
+    `css-batch-dense`.
