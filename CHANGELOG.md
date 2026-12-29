@@ -2,6 +2,56 @@
 
 All notable changes to the Superfermion framework.
 
+## [0.1.32] - 2026-12-29
+
+`superfermion.tensor_networks` arrives with pure NumPy / `opt_einsum` MPS, MPO,
+TTN, PEPS, PEPS3D and MERA ansatze plus bridges to every simulation backend,
+and the QEC module gains Rust graph and Stim detector-error-model decoders
+alongside the Python wrappers and topological code helpers. Statevector
+dynamic circuits take an additive trajectory fast path that reproduces the
+legacy replay bit-for-bit for a fixed seed. This release also ships the
+`sf-tn-h2h-v1` head-to-head and QEC decoder scorecards, their docs, and the
+macOS CI runner fixes.
+
+### Added
+
+- **`superfermion.tensor_networks` subpackage**: `TensorNetwork`, `MPS`, `MPO`,
+  `TTN`, `PEPS`, `PEPS3D` and `MERA` ansatze with a shared gate-application
+  and expectation surface, plus Python/Rust interop (`from_rust_mps`,
+  `from_sf_state`, `from_sf_cat`, `to_sf_state`, `evolve_circuit`,
+  `simulate_tn`, `PurePythonState`). `MPO.from_pauli_terms` builds a
+  minimal-bond MPO from Pauli strings without densifying, and MERA
+  contractions use integer-labeled `opt_einsum` planning so `n=16` norms and
+  expectations are no longer cut off by the 62-distinct-index limit.
+- **Native QEC graph decoders**: Rust MWPM and Union-Find decoding on weighted
+  graphs with erasures, a sparse-blossom matcher, and a Stim detector error
+  model (DEM) decoder, exposed through the PyO3 bindings.
+- **Python QEC decoders and codes**: `CSSDecoder` for independent X/Z-sector
+  decoding, weighted and erasure-aware wrappers, `DetectorErrorModelDecoder`
+  for circuit-level DEMs, `RotatedSurfaceCode` and topological helpers
+  (`stabilizers()`, `logical_operators()`), and `QECManager` integration for
+  the native engines.
+- **Benchmark suites and docs**: the `sf-tn-h2h-v1` tensor-network
+  head-to-head suite (50-row scorecard, pooled paired blocks over two
+  sessions: 37 WIN / 0 LOSS / 9 TIE / 4 UNKNOWN rows, and 74 WIN / 0 LOSS /
+  9 TIE / 1 UNKNOWN of 84 peer comparisons, with instance-matching and budget
+  limitations recorded in the scorecard) and the QEC decoder scorecard (native
+  MWPM parity with PyMatching on 30/30 code-capacity points and 15/15 DEM
+  points; details in `benchmarks/qec_scorecard/report.md`), plus the
+  `tensor-networks.mdx` and `qec.mdx` guides and updated performance,
+  architecture, interop and API references.
+
+### Changed
+
+- **`simulate_dynamic` fast path**: hoists the maximal unconditional
+  deterministic gate prefix out of the shot loop and replays post-prefix
+  trajectories on a compact state that drops collapsed qubits. Seeded results
+  are bit-identical to the legacy replay; `SF_DYNAMIC_LEGACY=1` forces the
+  legacy path. `simulate_dynamic_mps` is unaffected.
+- **CI runner selection**: the macOS Python lane runs on `macos-15-intel` and
+  the arm64 chemistry row on `macos-26`; the redundant `deploy-website`
+  workflow is removed (Cloudflare Pages deploys from its own Git integration).
+
 ## [0.1.31] - 2026-11-24
 
 `cat(qc, mode="mps", bond_dim=N)` returns a tensor-network handle instead of a
