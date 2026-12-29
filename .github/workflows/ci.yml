@@ -219,7 +219,7 @@ jobs:
         # macos-15 is arm64, and GitHub-hosted arm64 macOS capacity has been
         # tight enough to cancel queued jobs before a runner is assigned. The
         # Intel image keeps macOS coverage in this matrix; chemistry-platforms
-        # still covers macos-15 arm64.
+        # still covers macos-26 arm64.
         include:
           - os: macos-15-intel
             python-version: "3.12"
@@ -304,16 +304,17 @@ jobs:
   # pins !=2.15.1 on darwin/arm64 for that reason, and the install below passes
   # --only-binary=pyscf so a missing wheel fails in seconds on every row. A skip
   # here means the extra broke, not that the platform lacks support. The arm64
-  # row names macos-15: the macos-14 image retires on 2026-11-02, and its
-  # brownout windows cancel the job within a second, before any runner is
-  # assigned.
+  # row names macos-26: the macos-14 image retired on 2026-11-02, and the older
+  # macos-15 arm64 image has had jobs cancelled before a runner was assigned
+  # while GitHub's arm64 macOS capacity was constrained; macos-26 is the image
+  # macos-latest resolves to.
   chemistry-platforms:
     name: pyscf bridge on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-26, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
