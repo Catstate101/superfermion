@@ -216,8 +216,12 @@ jobs:
         # One macOS row: the suite has no macOS coverage outside chemistry, and
         # the gradient kernels are the part of the codebase where a
         # platform-specific bug is least likely to be caught by reading.
+        # macos-15 is arm64, and GitHub-hosted arm64 macOS capacity has been
+        # tight enough to cancel queued jobs before a runner is assigned. The
+        # Intel image keeps macOS coverage in this matrix; chemistry-platforms
+        # still covers macos-15 arm64.
         include:
-          - os: macos-15
+          - os: macos-15-intel
             python-version: "3.12"
     steps:
       - uses: actions/checkout@v4
