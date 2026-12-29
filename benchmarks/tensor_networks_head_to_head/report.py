@@ -1266,8 +1266,7 @@ def render_report(manifest: Dict[str, Any], validation: Dict[str, Any], scorecar
     w("")
     w(
         "Raw records: `results/session1.jsonl`, `results/session2.jsonl`, metas `results/session{1,2}_meta.json`, "
-        "worker logs `results/logs/session{1,2}/`, validation `results/validation_report.json`, "
-        "scorecard `results/scorecard.json`."
+        "validation `results/validation_report.json`, scorecard `results/scorecard.json`."
     )
     w("")
     return "\n".join(lines) + "\n"

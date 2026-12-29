@@ -1006,5 +1006,5 @@ D:\sf_bench_venv\Scripts\python.exe run_head_to_head.py --session all
 D:\sf_bench_venv\Scripts\python.exe report.py
 ```
 
-Raw records: `results/session1.jsonl`, `results/session2.jsonl`, metas `results/session{1,2}_meta.json`, worker logs `results/logs/session{1,2}/`, validation `results/validation_report.json`, scorecard `results/scorecard.json`.
+Raw records: `results/session1.jsonl`, `results/session2.jsonl`, metas `results/session{1,2}_meta.json`, validation `results/validation_report.json`, scorecard `results/scorecard.json`.
 
