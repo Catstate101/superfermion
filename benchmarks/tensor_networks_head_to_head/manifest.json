@@ -1,8 +1,8 @@
 {
   "schema": "sf-tn-h2h-manifest-v1",
   "protocol_version": "sf-tn-h2h-v1",
-  "created_utc": "2026-12-24T20:23:33.756665+00:00",
-  "description": "Pre-registered head-to-head tensor-network benchmark: Superfermion 0.1.31 vs installed native peers across MPS, MPO, TTN, PEPS 2D/3D, MERA, mid-circuit measurement, and generic labeled contraction lanes.",
+  "created_utc": "2026-12-29T17:12:13.177583+00:00",
+  "description": "Pre-registered head-to-head tensor-network benchmark: Superfermion 0.1.32 vs installed native peers across MPS, MPO, TTN, PEPS 2D/3D, MERA, mid-circuit measurement, and generic labeled contraction lanes.",
   "environment": {
     "platform": {
       "python": "3.13.3 (tags/v3.13.3:6280bb5, Apr  8 2025, 14:47:33) [MSC v.1943 64 bit (AMD64)]",
@@ -33,8 +33,8 @@
       "TMPDIR": "D:\\sf_bench_tmp",
       "JULIA_DEPOT_PATH": "D:\\sf_julia_depot"
     },
-    "superfermion_version": "0.1.31",
-    "superfermion_path": "C:\\Users\\ASUS\\OneDrive\\Desktop\\sfdocs\\superfermion\\superfermion\\__init__.py"
+    "superfermion_version": "0.1.32",
+    "superfermion_path": "D:\\sf_wt_tnfix\\superfermion\\__init__.py"
   },
   "methodology": {
     "statevector_convention": "little-endian: index = sum_q b_q 2^q; Pauli string char 0 = qubit 0",
@@ -81,38 +81,38 @@
   },
   "references": {
     "scalars": {
-      "brick4_n16_z0": -0.4474682777279094,
-      "brick4_n16_zz": -0.15782946511143464,
-      "brick4_n120_zz": 0.2444778100378061,
-      "brick4_n200_zz": 0.8401864224579199,
-      "brick12_n200_zz": 0.13336252323098585,
-      "brick4_n1000_zz": 0.059690053412664756,
+      "brick4_n16_z0": -0.4474682777279092,
+      "brick4_n16_zz": -0.15782946511143436,
+      "brick4_n120_zz": 0.24447781003781044,
+      "brick4_n200_zz": 0.8401864224579026,
+      "brick12_n200_zz": 0.1333625232309793,
+      "brick4_n1000_zz": 0.05969005341266581,
       "peps3x3_norm": 12942.824147139936,
       "peps3x3_z4": -0.14945057157318886,
       "peps4x4_norm": 229689280.7232235,
       "peps4x4_z10": -0.3754590638886188,
-      "peps3d_norm": 1.800425694882711,
-      "peps3d_z0": 0.41856710401972275
+      "peps3d_norm": 1.0,
+      "peps3d_z0": 0.4185671040197226
     },
     "convergence": {
       "brick4_n120": {
-        "bond64": 0.2444778100378061,
-        "bond128": 0.2444778100378061,
+        "bond64": 0.24447781003781044,
+        "bond128": 0.24447781003781044,
         "absdiff": 0.0
       },
       "brick4_n200": {
-        "bond64": 0.8401864224579199,
-        "bond128": 0.8401864224579199,
+        "bond64": 0.8401864224579026,
+        "bond128": 0.8401864224579026,
         "absdiff": 0.0
       },
       "brick12_n200": {
-        "bond64": 0.13336252323098585,
-        "bond128": 0.13336252323098585,
+        "bond64": 0.1333625232309793,
+        "bond128": 0.1333625232309793,
         "absdiff": 0.0
       },
       "brick4_n1000": {
-        "bond64": 0.059690053412664756,
-        "bond128": 0.059690053412664756,
+        "bond64": 0.05969005341266581,
+        "bond128": 0.05969005341266581,
         "absdiff": 0.0
       }
     },
@@ -154,7 +154,7 @@
         },
         "tensornetwork": {
           "fidelity": 1.0000000000000018,
-          "rel_norm_error": 2.2204460492503136e-16
+          "rel_norm_error": 4.440892098500627e-16
         }
       },
       "generic_peps3x3": {
@@ -181,7 +181,7 @@
           "rel_norm_error": 0.0
         },
         "tensornetwork": {
-          "fidelity": 0.9999999999999998,
+          "fidelity": 1.0,
           "rel_norm_error": 0.0
         }
       },
@@ -217,7 +217,7 @@
     "generic/generic_mera8.json": "9b44b4cccc752c4e622f7a96f9612465fb58707ad8e228dadf508e9f7ace19df",
     "generic/generic_mera8.npz": "e2038acc371b74e918fbeab44d320eed7417427cd8e73bbdae70442a9c8ccc29",
     "generic/generic_peps3d.json": "375bfb53d15be8a2be455d2ce99481b08e6b6fb60cae22aa5e24d3315f2dd90d",
-    "generic/generic_peps3d.npz": "31cd9dea28e6b1a18ff45b4ddba9d070ddbb44a1990133ec78c16607ea75c3b9",
+    "generic/generic_peps3d.npz": "48b21ec5bc3a203bad999f3233a69b610e577ab137e1d96c3e7eb0a6cd86d53a",
     "generic/generic_peps3x3.json": "b221be3c14e135893867ce002bee2416c47aa7cf616276ebb6fca5b6c342b204",
     "generic/generic_peps3x3.npz": "6f1534da32d2a464dc45e782d154edb1f71322c600fcd4235002739f3bf2cb30",
     "generic/generic_ttn12.json": "d5d73c9ac89ec36d5749380c49af225a750189975ba41e37b13206f162af69c0",
@@ -226,15 +226,15 @@
     "grids/grid3x3.npz": "a91a9343392008a102aab0b18d56a1c73921a50912f893727d48aed57dd9494c",
     "grids/grid4x4.json": "b2bfe8d6dfa35c3fc28c835613e60b2af372ac533f1288020c158a54b7147071",
     "grids/grid4x4.npz": "ad76b394b609dbc2c4700b038f4c61b05207f55512a818dffb70124ee296d20d",
-    "refs/brick4_n16_ref.bin": "5ffa6a9fdc289e22f095008598ac54e9843d5b9b772f8b1da6c9c6712f040e09",
+    "refs/brick4_n16_ref.bin": "169a7825ab77f92dcd0c62aa805c936a7085edf27a02b0e5d8aacfc32ce881ff",
     "refs/generic_mera8_ref.bin": "8ab7b26e43f8f0c6796d1d6f7608dd13e4385ab5b07126268b6bd142b96261a2",
-    "refs/generic_peps3d_ref.bin": "2e2f8cebce8e0631ed4d77b757300e38250f83e0aa5ccd238fb2daeaed4de8ca",
+    "refs/generic_peps3d_ref.bin": "042688f85eb4f31a95030a77b8ca765cc47981d2912d2081cf99f91e56eedc17",
     "refs/generic_peps3x3_ref.bin": "3d58e5d21f12cc911895759a032e41d3a46466b2f61f5c66cc4b6b0fc88b8ddb",
     "refs/generic_ttn12_ref.bin": "c12bfa1e31d1a5035a1873f99a2e853c9843f8f223db24fb0cd0e973fea923d2",
     "refs/grid_2x2_l4_ref.bin": "46a3e31bc17d8107cc9d8a1d9e0311754567141ed0752b3b16ce8a3bc665e41c",
     "refs/grid_3x3_l4_ref.bin": "e04e623c1f6995bbe6b73277e5884cf03d10a941e9ed048e64de198cf7f91a0c",
-    "refs/grid_4x4_l3_ref.bin": "4553a07ff8f1c75bb3acf23c0b402111184900c26ee07d2e04c8983080245f5f",
-    "refs/peps3d_ref.bin": "128d9a1af53795b4698a7912cdb7c3e3b712eaac529ccab72da2a9e337b4decd"
+    "refs/grid_4x4_l3_ref.bin": "dcf6644974bb9406a22aa1288fb7b2fd64492f64f8c64cdb716c64ba18e8168e",
+    "refs/peps3d_ref.bin": "581672233e9f109f61bb460e6c42de690d041a35b65b432a2ebd093224e6c4a4"
   },
   "workloads": [
     {
@@ -263,7 +263,7 @@
           "metric": "zz",
           "op": "abs_diff_le",
           "tol": 1e-06,
-          "ref": 0.8401864224579199
+          "ref": 0.8401864224579026
         }
       ],
       "accuracy_target": null,
@@ -299,7 +299,7 @@
           "metric": "zz",
           "op": "abs_diff_le",
           "tol": 1e-06,
-          "ref": 0.13336252323098585
+          "ref": 0.1333625232309793
         }
       ],
       "accuracy_target": null,
@@ -334,7 +334,7 @@
           "metric": "zz",
           "op": "abs_diff_le",
           "tol": 1e-06,
-          "ref": 0.059690053412664756
+          "ref": 0.05969005341266581
         }
       ],
       "accuracy_target": null,
@@ -495,7 +495,7 @@
           "metric": "zz",
           "op": "abs_diff_le",
           "tol": 1e-06,
-          "ref": 0.2444778100378061
+          "ref": 0.24447781003781044
         }
       ],
       "accuracy_target": null,
@@ -683,7 +683,7 @@
         "metric": "zz",
         "op": "abs_diff_le",
         "tol": 1e-06,
-        "ref": 0.13336252323098585
+        "ref": 0.1333625232309793
       },
       "kind": "accuracy_sweep",
       "timeout_s": 120.0,
@@ -723,7 +723,7 @@
         "metric": "zz",
         "op": "abs_diff_le",
         "tol": 1e-06,
-        "ref": 0.13336252323098585
+        "ref": 0.1333625232309793
       },
       "kind": "accuracy_sweep",
       "timeout_s": 120.0,
@@ -763,7 +763,7 @@
         "metric": "zz",
         "op": "abs_diff_le",
         "tol": 1e-06,
-        "ref": 0.13336252323098585
+        "ref": 0.1333625232309793
       },
       "kind": "accuracy_sweep",
       "timeout_s": 120.0,
@@ -803,7 +803,7 @@
         "metric": "zz",
         "op": "abs_diff_le",
         "tol": 1e-06,
-        "ref": 0.13336252323098585
+        "ref": 0.1333625232309793
       },
       "kind": "accuracy_sweep",
       "timeout_s": 120.0,
@@ -1086,7 +1086,7 @@
           "metric": "z0",
           "op": "abs_diff_le",
           "tol": 1e-06,
-          "ref": -0.4474682777279094
+          "ref": -0.4474682777279092
         }
       ],
       "accuracy_target": null,
@@ -1120,7 +1120,7 @@
           "metric": "z0",
           "op": "abs_diff_le",
           "tol": 1e-06,
-          "ref": -0.4474682777279094
+          "ref": -0.4474682777279092
         }
       ],
       "accuracy_target": null,
@@ -1195,7 +1195,7 @@
           "metric": "z0",
           "op": "abs_diff_le",
           "tol": 1e-06,
-          "ref": -0.4474682777279094
+          "ref": -0.4474682777279092
         }
       ],
       "accuracy_target": null,
@@ -1649,7 +1649,7 @@
           "metric": "norm",
           "op": "abs_diff_le",
           "tol": 1e-06,
-          "ref": 1.800425694882711
+          "ref": 1.0
         }
       ],
       "accuracy_target": null,
@@ -1713,7 +1713,7 @@
           "metric": "z0",
           "op": "abs_diff_le",
           "tol": 1e-06,
-          "ref": 0.41856710401972275
+          "ref": 0.4185671040197226
         }
       ],
       "accuracy_target": null,
@@ -2109,5 +2109,5 @@
       "notes": "SF native MPS MCM vs Aer matrix_product_state max_bond_dimension=64; full construction+run+counts inside timer."
     }
   ],
-  "manifest_sha256": "e0ecf7a50ebe972d3fa76bfa96ef5eed7d02187145380fcfb990852665d82362"
+  "manifest_sha256": "15b5282e0868f587d96637f7c3b542c071f41f073203a88e0944093e2f69d606"
 }

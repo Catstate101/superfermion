@@ -27,6 +27,7 @@ PAULI_CODES = {"I": 0, "X": 1, "Y": 2, "Z": 3}
 # numerical noise rather than a genuine truncation event.  Zero-weight rank
 # pruning is exact and does not increment truncation counters.
 TRUNCATION_WEIGHT_TOL = 1e-14
+_INF = float("inf")
 
 _I2 = np.eye(2, dtype=np.complex128)
 _X2 = np.array([[0, 1], [1, 0]], dtype=np.complex128)
@@ -36,10 +37,31 @@ _PAULI_MATS = (_I2, _X2, _Y2, _Z2)
 
 
 def pauli_matrix(code: Any) -> np.ndarray:
-    """Return the 2x2 matrix for a Pauli code (0..3) or letter ('I','X','Y','Z')."""
+    """Return the 2x2 matrix for a Pauli code (0..3) or letter ('I','X','Y','Z').
+
+    Invalid letters, non-integer values, and codes outside ``0..3`` raise
+    :class:`ValueError` with the accepted spellings.
+    """
     if isinstance(code, str):
-        code = PAULI_CODES[code.upper()]
-    return _PAULI_MATS[int(code)]
+        key = code.upper()
+        if key not in PAULI_CODES:
+            raise ValueError(
+                f"invalid Pauli letter {code!r}; accepted letters are "
+                f"{PAULI_LETTERS}"
+            )
+        return _PAULI_MATS[PAULI_CODES[key]]
+    if isinstance(code, (bool, np.bool_)) or not isinstance(code, (int, np.integer)):
+        raise ValueError(
+            f"invalid Pauli code {code!r}; expected a letter in {PAULI_LETTERS} "
+            "or an integer in 0..3 (0=I, 1=X, 2=Y, 3=Z)"
+        )
+    idx = int(code)
+    if idx < 0 or idx > 3:
+        raise ValueError(
+            f"invalid Pauli code {code!r}; integer codes must be in 0..3 "
+            "(0=I, 1=X, 2=Y, 3=Z)"
+        )
+    return _PAULI_MATS[idx]
 
 
 # ---------------------------------------------------------------------------
@@ -92,35 +114,119 @@ def bits_from_counts_key(key: str) -> Tuple[int, ...]:
 
 
 # ---------------------------------------------------------------------------
+# Parameter / index validation helpers
+# ---------------------------------------------------------------------------
+
+def validate_qubit_indices(qubits: Any, n_qubits: int) -> List[int]:
+    """Validate a sequence of qubit indices against ``[0, n_qubits)``.
+
+    Rejects non-integer entries (including ``bool``), negative indices, and
+    out-of-range indices with :class:`ValueError`.  Returns a plain list of
+    Python ``int`` values.
+    """
+    # Hot-path fast lanes for plain lists/tuples of Python ints (gate loops
+    # call this per gate); all other inputs take the fully generic checks.
+    if type(qubits) is list or type(qubits) is tuple:
+        items = qubits
+    else:
+        try:
+            items = list(qubits)
+        except TypeError as exc:
+            raise ValueError(
+                f"qubit indices must be a sequence of integers, got {qubits!r}"
+            ) from exc
+    n = n_qubits if type(n_qubits) is int else int(n_qubits)
+    out: List[int] = []
+    for item in items:
+        if type(item) is int:
+            q = item
+        elif isinstance(item, (bool, np.bool_)) or not isinstance(
+            item, (int, np.integer)
+        ):
+            raise ValueError(
+                f"qubit index {item!r} must be an integer in [0, {n_qubits})"
+            )
+        else:
+            q = int(item)
+        if q < 0 or q >= n:
+            raise ValueError(f"qubit index {q} out of range [0, {n_qubits})")
+        out.append(q)
+    return out
+
+
+def validate_bond_cutoff(
+    max_bond: int | None, cutoff: float
+) -> Tuple[int | None, float]:
+    """Validate truncation parameters (``max_bond`` >= 1, ``cutoff`` finite >= 0)."""
+    if (
+        type(max_bond) is int
+        and max_bond >= 1
+        and type(cutoff) is float
+        and 0.0 <= cutoff < _INF
+    ):
+        # Fast lane for the dominant call pattern (valid int cap + finite
+        # non-negative float budget); rejects nothing the slow path accepts.
+        return max_bond, cutoff
+    cap: int | None = None
+    if max_bond is not None:
+        if isinstance(max_bond, (bool, np.bool_)) or not isinstance(
+            max_bond, (int, np.integer)
+        ):
+            raise ValueError(
+                f"max_bond must be an integer >= 1 or None, got {max_bond!r}"
+            )
+        cap = int(max_bond)
+        if cap < 1:
+            raise ValueError(f"max_bond must be >= 1, got {max_bond!r}")
+    if isinstance(cutoff, (bool, np.bool_)):
+        raise ValueError(f"cutoff must be a finite number >= 0, got {cutoff!r}")
+    try:
+        cut = float(cutoff)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"cutoff must be a finite number >= 0, got {cutoff!r}"
+        ) from exc
+    if not np.isfinite(cut) or cut < 0.0:
+        raise ValueError(f"cutoff must be a finite number >= 0, got {cutoff!r}")
+    return cap, cut
+
+
+def validate_prune_tol(prune_tol: float) -> float:
+    """Validate ``prune_tol`` (finite, >= 0)."""
+    if type(prune_tol) is float and 0.0 <= prune_tol < _INF:
+        return prune_tol
+    if isinstance(prune_tol, (bool, np.bool_)):
+        raise ValueError(f"prune_tol must be a finite number >= 0, got {prune_tol!r}")
+    try:
+        tol = float(prune_tol)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"prune_tol must be a finite number >= 0, got {prune_tol!r}"
+        ) from exc
+    if not np.isfinite(tol) or tol < 0.0:
+        raise ValueError(f"prune_tol must be a finite number >= 0, got {prune_tol!r}")
+    return tol
+
+
+# ---------------------------------------------------------------------------
 # SVD truncation
 # ---------------------------------------------------------------------------
 
-def svd_truncate(
-    matrix: np.ndarray,
+def choose_schmidt_keep(
+    s: np.ndarray,
     max_bond: int | None = None,
     cutoff: float = 0.0,
     *,
     prune_tol: float = 0.0,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-    """SVD with Schmidt-rank cap and discarded-weight accounting.
+) -> int:
+    """Number of leading singular values to retain for a spectrum ``s``.
 
-    Returns ``(U, S, Vh, dropped)`` where ``dropped = sum(S_discarded**2)``
-    (absolute squared singular weight removed from the input matrix).  Real
-    ``float64`` inputs stay ``float64`` (so real MPO tensors keep half the
-    storage of ``complex128``); all other inputs are promoted to
-    ``complex128``.
-
-    ``prune_tol`` (default 0.0 preserves the historical behaviour) drops
-    trailing singular values below ``prune_tol * s[0]``.  This removes
-    numerical-zero slots produced by unitary routing SWAPs without affecting
-    the exact Schmidt spectrum.
+    ``prune_tol`` drops trailing values <= ``prune_tol * s[0]`` (always keeping
+    at least one).  ``cutoff`` is a cumulative discarded-weight budget: the
+    smallest prefix ``k >= 1`` is kept whose discarded squared singular weights
+    satisfy ``sum(s[k:]**2) <= cutoff * sum(s**2)``.  ``max_bond`` caps the
+    kept rank.  Parameters are expected to be pre-validated by the caller.
     """
-    if not (
-        isinstance(matrix, np.ndarray)
-        and matrix.dtype in (np.complex128, np.float64)
-    ):
-        matrix = np.asarray(matrix, dtype=np.complex128)
-    u, s, vh = np.linalg.svd(matrix, full_matrices=False)
     keep = int(s.size)
     if prune_tol and prune_tol > 0.0 and keep and s[0] > 0.0:
         threshold = float(prune_tol) * s[0]
@@ -132,24 +238,63 @@ def svd_truncate(
                 significant = 1
             if significant < keep:
                 keep = significant
-    if cutoff and cutoff > 0.0:
-        # keep singular values whose cumulative tail is <= cutoff
-        s2 = s ** 2
-        tail = np.cumsum(s2[::-1])[::-1]
-        total = tail[0] if tail.size else 0.0
-        if total > 0:
-            mask = s2 > cutoff * total
-            if not np.any(mask):
-                mask[0] = True
-            keep_c = int(np.max(np.nonzero(mask)[0]) + 1)
-            if keep_c < keep:
-                keep = keep_c
-    if max_bond is not None:
-        max_bond_int = int(max_bond)
-        if max_bond_int < keep:
-            keep = max_bond_int
+    if cutoff and cutoff > 0.0 and keep:
+        s2 = s * s
+        total = float(np.sum(s2))
+        if total > 0.0:
+            budget = float(cutoff) * total
+            target = total - budget
+            prefix = np.cumsum(s2)
+            idx = int(np.searchsorted(prefix, target, side="left"))
+            keep_c = idx + 1
+        else:
+            keep_c = 1
+        if keep_c < 1:
+            keep_c = 1
+        if keep_c < keep:
+            keep = keep_c
+    if max_bond is not None and int(max_bond) < keep:
+        keep = int(max_bond)
     if keep < 1:
         keep = 1
+    return keep
+
+
+def svd_truncate(
+    matrix: np.ndarray,
+    max_bond: int | None = None,
+    cutoff: float = 0.0,
+    *,
+    prune_tol: float = 0.0,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """SVD with Schmidt-rank cap, discarded-weight budget, and accounting.
+
+    Returns ``(U, S, Vh, dropped)`` where ``dropped = sum(S_discarded**2)``
+    (absolute squared singular weight removed from the input matrix).  Real
+    ``float64`` inputs stay ``float64`` (so real MPO tensors keep half the
+    storage of ``complex128``); all other inputs are promoted to
+    ``complex128``.
+
+    ``cutoff`` is a cumulative discarded-weight budget: retain the smallest
+    prefix of singular values whose discarded squared weight is at most
+    ``cutoff * sum(s**2)`` (at least one value is always kept).  ``max_bond``
+    must be ``>= 1`` or ``None`` and ``cutoff`` must be finite and ``>= 0``;
+    invalid values raise :class:`ValueError`.
+
+    ``prune_tol`` (default 0.0 preserves the historical behaviour) drops
+    trailing singular values below ``prune_tol * s[0]``.  This removes
+    numerical-zero slots produced by unitary routing SWAPs without affecting
+    the exact Schmidt spectrum.
+    """
+    cap, cut = validate_bond_cutoff(max_bond, cutoff)
+    tol = validate_prune_tol(prune_tol)
+    if not (
+        isinstance(matrix, np.ndarray)
+        and matrix.dtype in (np.complex128, np.float64)
+    ):
+        matrix = np.asarray(matrix, dtype=np.complex128)
+    u, s, vh = np.linalg.svd(matrix, full_matrices=False)
+    keep = choose_schmidt_keep(s, cap, cut, prune_tol=tol)
     if keep >= int(s.size):
         return u, s, vh, 0.0
     dropped = float(np.sum(s[keep:] ** 2))
@@ -345,6 +490,25 @@ def parse_observable(
     ``codes[q]`` is the Pauli code on qubit ``q`` (0=I, 1=X, 2=Y, 3=Z);
     ``coeff`` is a Python complex.  If ``n_qubits`` is given, term widths are
     validated to match exactly (matching ``RunResult.expectation`` semantics).
+
+    Accepted spellings:
+
+    * ``str``: one Pauli label, leftmost character = qubit 0 (e.g. ``"XZ"``).
+    * ``Mapping``: ``{label: coeff}`` (empty mapping produces no terms).
+    * sequence of labels / PauliString-like / SparsePauliOp-like objects /
+      mappings: each item contributes its term(s) with weight 1 for bare
+      labels.
+    * engine term tuples ``(codes, coeff)`` or ``(codes, re, im)`` where
+      ``codes`` is a label string, a code sequence, or an integer code array.
+    * a single PauliString-like or SparsePauliOp-like object, or a numpy
+      integer code array (one unit-weight term).
+
+    Ambiguity note: a 2-element sequence of Pauli labels such as
+    ``("X", "Z")`` is interpreted as *two* single-qubit terms, not as one
+    two-qubit label; pass the single string ``"XZ"`` for a two-qubit term.
+    Empty mappings/sequences produce an empty term list (``MPO.from_pauli_terms``
+    rejects observables with no terms).  Width validation is only performed
+    when ``n_qubits`` is not ``None`` and ``check_width`` is true.
     """
     raw = _parse_terms_raw(observable)
     out: List[Tuple[Tuple[int, ...], complex]] = []
@@ -485,18 +649,47 @@ def real_if_close(value: complex, tol: float = 1e-10) -> float | complex:
 def sample_counts_from_probabilities(
     probs: np.ndarray, shots: int, n_qubits: int, seed: int | None = None
 ) -> dict[str, int]:
-    """Sample measurement counts with Superfermion key ordering."""
+    """Sample measurement counts with Superfermion key ordering.
+
+    Validates ``n_qubits >= 1``, ``probs.size == 2**n_qubits``, and a
+    non-negative integer ``shots`` count before sampling; ``shots == 0``
+    returns an empty dictionary.
+    """
+    if isinstance(n_qubits, (bool, np.bool_)) or not isinstance(
+        n_qubits, (int, np.integer)
+    ):
+        raise ValueError(f"n_qubits must be an integer >= 1, got {n_qubits!r}")
+    nq = int(n_qubits)
+    if nq < 1:
+        raise ValueError(f"n_qubits must be >= 1, got {n_qubits!r}")
+    if isinstance(shots, (bool, np.bool_)):
+        raise ValueError(f"shots must be a non-negative integer, got {shots!r}")
+    if isinstance(shots, (int, np.integer)):
+        n_shots = int(shots)
+    elif isinstance(shots, (float, np.floating)) and float(shots).is_integer():
+        n_shots = int(shots)
+    else:
+        raise ValueError(f"shots must be a non-negative integer, got {shots!r}")
+    if n_shots < 0:
+        raise ValueError(f"shots must be >= 0, got {shots!r}")
     probs = np.asarray(probs, dtype=np.float64).reshape(-1)
+    expected = 1 << nq
+    if probs.size != expected:
+        raise ValueError(
+            f"probability vector length {probs.size} != 2**{nq} (n_qubits={nq})"
+        )
     probs = np.clip(probs, 0.0, None)
     s = probs.sum()
     if s <= 0:
         raise ValueError("cannot sample from an all-zero probability distribution")
+    if n_shots == 0:
+        return {}
     probs = probs / s
     rng = np.random.default_rng(seed)
-    draws = rng.choice(probs.size, size=int(shots), p=probs)
+    draws = rng.choice(probs.size, size=n_shots, p=probs)
     counts: dict[str, int] = {}
     for i in draws:
-        key = format(int(i), f"0{n_qubits}b")
+        key = format(int(i), f"0{nq}b")
         counts[key] = counts.get(key, 0) + 1
     return counts
 
@@ -524,10 +717,20 @@ def iter_circuit_gates(
     ``Reset`` raises ``NotImplementedError`` because a reset is not unitary.
     """
     if params:
+        bind_params = dict(params)
+        bind = getattr(circuit, "bind", None)
+        if not callable(bind):
+            raise TypeError(
+                f"params were provided but circuit of type "
+                f"{type(circuit).__name__} has no bind(params) method"
+            )
         try:
-            circuit = circuit.bind(dict(params))
-        except Exception:
-            pass
+            circuit = bind(bind_params)
+        except Exception as exc:
+            keys = ", ".join(sorted(str(k) for k in bind_params))
+            raise ValueError(
+                f"failed to bind circuit parameters ({keys!r}): {exc}"
+            ) from exc
     gates = getattr(circuit, "_gates", None)
     if gates is None:
         raise TypeError("expected a superfermion.Circuit (with ._gates)")
@@ -562,7 +765,20 @@ def iter_circuit_gates(
                     f"unbound parameter {p!r}: pass params={{...}} when evolving a "
                     "symbolic circuit on a tensor network"
                 )
-            raw_params.append(float(np.real(p)))
+            if isinstance(p, (bool, np.bool_)):
+                raise ValueError(f"gate {name!r} parameter {p!r} must be a real number")
+            try:
+                p_complex = complex(p)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"gate {name!r} has non-numeric parameter {p!r}"
+                ) from exc
+            if abs(p_complex.imag) > 1e-12 * max(1.0, abs(p_complex.real)):
+                raise ValueError(
+                    f"gate {name!r} parameter {p!r} has a non-zero imaginary part; "
+                    "tensor-network gate extraction requires real parameters"
+                )
+            raw_params.append(float(p_complex.real))
         matrix = getattr(rec, "matrix", None)
         try:
             local = gate_unitary_matrix(name.upper(), raw_params)
@@ -596,6 +812,10 @@ __all__ = [
     "PAULI_LETTERS",
     "PAULI_CODES",
     "TRUNCATION_WEIGHT_TOL",
+    "validate_qubit_indices",
+    "validate_bond_cutoff",
+    "validate_prune_tol",
+    "choose_schmidt_keep",
     "pauli_matrix",
     "vec_to_tensor",
     "tensor_to_vec",

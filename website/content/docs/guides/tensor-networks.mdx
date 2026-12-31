@@ -24,19 +24,66 @@ Rust extension.
 `MPS`, `TTN`, `PEPS` and `PEPS3D` share the gate-application surface:
 `apply_gate(U, qubits, *, max_bond=None, cutoff=0.0)`,
 `apply_one_site_gate(U, q)`, `apply_two_site_gate(U, qubits, *, max_bond=None, cutoff=0.0)`,
-`apply_circuit(circuit, *, max_bond=None, cutoff=0.0, params=None)` and `compress(...)`.
+`apply_circuit(circuit, *, max_bond=None, cutoff=0.0, params=None)`.
+`MPS` and `TTN` additionally expose `compress(max_bond=None, cutoff=0.0)`;
+`PEPS` and `PEPS3D` truncate through `max_bond` / `cutoff` in `from_statevector`
+and gate application instead and have no standalone `compress()`.
 `MPS` adds `canonicalize(center=0)`, `to_density_matrix()`, `overlap(other)`,
 `expectation_mpo(mpo)`, `schmidt_values(bond)` and `entanglement_entropy(bond)`.
 
 Every pure-state ansatz (`MPS`, `TTN`, `PEPS`, `PEPS3D`, `MERA`) exposes
 `to_statevector()` / `to_dense()`, `norm()` / `norm_squared()`,
 `expectation(observable, *, normalize=True)`, `probabilities()`,
-`sample(shots=1000, seed=None)`, `fidelity(other)`, `copy()`, `num_parameters()`,
-`nbytes()`, `bond_dimensions` / `max_bond_dimension` and `num_parameters_of()`.
+`sample(shots=1000, seed=None)`, `fidelity(other)`, `copy()`, the
+`num_parameters`, `nbytes`, `bond_dimensions` and `max_bond_dimension` properties
+(`num_parameters_of()` is retained as a method), plus the `discarded_weight` and
+`truncation_events` bookkeeping attributes.
 `MERA` is read-only with respect to circuits: it is constructed from arrays and
 supports contraction, expectation and sampling, not gate application. `MPO` adds
-`to_dense_matrix()`, `trace()`, `add()`, `scale()`, `multiply()` / `@`, `apply(mps)`
-and `expectation(mps)`.
+`to_dense_matrix()`, `trace()`, `add()`, `scale()`, `multiply()` / `@`, `apply(mps)`,
+`compress(...)` and `expectation(mps)`.
+
+## Validation and truncation contract
+
+All ansatze and bridge functions validate their inputs and raise `ValueError` (or
+`TypeError` for a wrong container type) instead of silently dropping terms or
+indexing out of bounds.
+
+- **Qubit indices.** Gate APIs (`apply_gate`, `apply_one_site_gate`,
+  `apply_two_site_gate`, `apply_circuit`) validate every qubit index against
+  `[0, n_qubits)`. Negative, out-of-range, boolean and non-integer indices raise
+  `ValueError`, and two-qubit gates require two distinct qubits.
+- **Grid gates and routing.** `PEPS.apply_two_site_gate` and
+  `PEPS3D.apply_two_site_gate` accept nearest-neighbour grid sites only and raise
+  `ValueError` otherwise; `apply_circuit` routes remote two-qubit gates along a
+  shortest 4-neighbour grid path with exact adjacent SWAPs and undoes the route.
+  `MPS.apply_two_site_gate` routes non-adjacent qubits with exact SWAPs in the same
+  way. Routing SWAPs never truncate and never update `discarded_weight` or
+  `truncation_events`; only the physical gate (and the final `MPS.apply_circuit`
+  compression step) uses the requested `max_bond` / `cutoff`.
+- **Truncation parameters.** `max_bond` must be `None` or an integer `>= 1`;
+  `cutoff` must be a finite number `>= 0`. `cutoff` is a relative discarded-weight
+  budget applied independently at each Schmidt cut: the smallest prefix `k >= 1` is
+  kept whose discarded squared singular weights satisfy
+  `sum(s[k:]**2) <= cutoff * sum(s**2)`. `prune_tol` must be finite and `>= 0`
+  (default `1e-12`) and drops numerical-zero singular slots
+  (`s <= prune_tol * s[0]`); zero-weight pruning is exact and is not counted as a
+  truncation event. `discarded_weight` records the squared weight removed by actual
+  truncation and `truncation_events` counts the cuts that removed weight.
+- **Constructors.** `MPS.from_statevector` and `TTN.from_statevector` require a
+  non-empty power-of-two vector; `TTN` rejects an empty tensor list; `MPO` validates
+  tensor rank `(D_l, in, out, D_r)`, physical dims `2x2`, bond compatibility and
+  boundary bond dimensions `1`. `MPO.identity(n)` requires an integer `n >= 1`;
+  `MPO.from_dense_matrix` / `from_density_matrix` require a square matrix of
+  dimension `>= 2` and power-of-two size (with consistent `n_qubits`).
+  `MPS.from_statevector(..., n_qubits=1)` preserves its `max_bond` / `cutoff`
+  attributes instead of skipping validation.
+- **Random ensembles.** `TTN.random_tree(n, ...)`, `PEPS.random_peps(...)`,
+  `PEPS3D.random_peps(...)` and `MERA.random(...)` return normalized states
+  (`norm_squared() == 1`); `TTN.random_tree(1)` is a normalized root tensor of shape
+  `(1, 2)`. For `MERA`, `n_qubits` must be a power of two `>= 2`; at `n_qubits = 2`
+  there are no virtual bonds, so `bond_dim` must be `2`; for `n_qubits >= 4` the
+  binary topology requires `1 <= bond_dim <= 4`.
 
 ## Quickstart
 
@@ -80,6 +127,21 @@ heis = MPO.heisenberg(6, coupling=0.25)
 print(heis.max_bond_dimension)                                   # 5
 print(round(float(np.real(heis.expectation(MPS.zero_state(6)))), 6))  # 1.25
 ```
+
+`MPO.from_pauli_terms(observable, n, *, return_terms=False, max_bond=None, cutoff=0.0, prune_tol=1e-12)`
+rejects observables with no terms (`ValueError`). With `return_terms=True` it
+returns `(mpo, terms)`, where `terms` is the normalized parsed
+`[(codes_tuple, complex_coeff), ...]` list from `parse_observable` in input order
+(before duplicate terms are merged).
+
+MPO bookkeeping is preserved across operations: `copy()` keeps `max_bond`,
+`cutoff`, `discarded_weight` and `truncation_events`; `scale()` preserves all
+four; `add()` and `multiply()` / `@` sum the discarded weight and event counters.
+`MPO.compress(max_bond=None, cutoff=0.0, *, prune_tol=1e-12)` preserves the stored
+`max_bond` when the argument is `None` and accumulates counters, as does
+`TTN.compress`. `MPO.apply(mps, *, max_bond=None, cutoff=0.0)` defaults `max_bond`
+to `mps.max_bond`, compresses the resulting MPS, sums the input MPS counters into
+the result and records the resolved `max_bond` / `cutoff` on the returned MPS.
 
 ### TTN and MERA
 
@@ -141,14 +203,20 @@ tensor networks and `sf.cat` handles.
 
 ### Importing states: `from_sf_state` and `from_sf_cat`
 
-`from_sf_state(obj, ansatz="mps", bond_dim=None, *, cutoff=0.0, grid_shape=None, circuit=None, params=None)`
+`from_sf_state(obj, ansatz="mps", bond_dim=None, *, cutoff=0.0, grid_shape=None, circuit=None, params=None, kind=None)`
 accepts a `RunResult` from any backend, a Rust `State`, a Rust `evolve_mps` handle,
 a `PurePythonState`, a NumPy vector/matrix, or an existing tensor network.
-`ansatz` is `"mps"`, `"ttn"`, `"peps"` or `"mpo"`; PEPS defaults to a `(1, n)` grid
-unless `grid_shape=(Lx, Ly)` is given. Stabilizer states carry no dense amplitudes,
-so they require `circuit=` and are converted by exact pure-Python simulation.
+`ansatz` is `"mps"`, `"ttn"`, `"peps"`, `"peps3d"` or `"mpo"`; PEPS defaults to
+a `(1, n)` grid unless `grid_shape=(Lx, Ly)` is given. Stabilizer states carry no
+dense amplitudes, so they require `circuit=` and are converted by exact pure-Python
+simulation. `kind` forces how raw NumPy input is interpreted:
+`"statevector"` / `"sv"` / `"vector"` / `"pure"` or
+`"density_matrix"` / `"dm"`; a square 2D array defaults to a density matrix
+unless `kind` is given, and unknown kinds raise `ValueError`.
 A mixed density matrix converts only to `"mpo"`; extracting a pure state raises
-`ValueError`, and `"mera"` raises `NotImplementedError`.
+`ValueError`, and converting an arbitrary state to `"mera"` raises
+`NotImplementedError`. Passing an existing network with the matching ansatz
+returns `obj.copy()`.
 
 ```python
 import numpy as np
@@ -197,7 +265,9 @@ sym_mps = from_sf_cat(sym_handle, "mps", params={"theta": 0.63})
 `to_sf_state(tn, *, path="auto", normalize=True)` turns a tensor network back into a
 state handle. `MPS`, `TTN`, `PEPS`, `PEPS3D` and `MERA` convert through their state
 vector; `MPO` converts through its dense matrix as a density matrix (trace-normalised
-by default). `path="python"` returns a `PurePythonState`, `path="rust"` returns the
+by default). With `normalize=False` the raw norm/trace is preserved on the Python
+path (`PurePythonState(..., normalize=False)`) and passed through unchanged on the
+Rust path. `path="python"` returns a `PurePythonState`, `path="rust"` returns the
 native Rust `sf.State`, and `path="auto"` prefers Rust and falls back to Python when
 the extension is unavailable.
 
@@ -241,7 +311,9 @@ the tensor-network footprint: `ansatz`, resolved `path` (`"python"` or `"rust"`)
 `bond_dim`, `num_parameters`, `bond_dimensions`, `max_bond_dimension`,
 `discarded_weight`, `truncation_events`, `grid_shape`, `parameter_values` and
 `state_method`. With `shots=0` (the default) counts are empty and probabilities are
-exact; pass `shots > 0` to sample. The Python path stores a `PurePythonState` in
+exact; pass `shots > 0` to sample, and pass an integer `seed` for reproducible
+counts. When `seed=None`, both the Python and Rust sampling paths draw a fresh
+random seed. The Python path stores a `PurePythonState` in
 `result.state`; the Rust path stores a native `sf.State`. `return_tn=True` returns
 `(result, tn)`.
 
@@ -280,6 +352,16 @@ res = simulate_tn(csym, "mps", bond_dim=16, path="python",
 print(res.metadata["parameter_values"])      # {'theta': 0.47}
 ```
 
+Parameter binding and gate extraction follow strict contracts: passing `params=`
+to a circuit without a callable `bind` raises `TypeError`; binding failures raise
+`ValueError` with a `failed to bind circuit parameters (...)` message; unbound
+parameter symbols, boolean parameters and complex parameters with a significant
+imaginary part raise `ValueError`. Measurements and barriers are skipped by
+default, `Reset` raises `NotImplementedError` (non-unitary), and gates without a
+built-in matrix fall back to the recorded gate matrix before raising
+`NotImplementedError`. `parameter_values` metadata stores real parameters as
+floats and preserves complex values with a significant imaginary part.
+
 ### `PurePythonState`
 
 `PurePythonState` is a NumPy-backed statevector or density matrix with the `sf.State`
@@ -289,6 +371,9 @@ API (`device == "python"`): `method`, `shape`, `numpy()`, `to_density_matrix()`,
 `mutual_info(wires_a, wires_b)`, `mean_z()` and `fidelity(other)`. Construct it with
 `PurePythonState(psi, n)` or `PurePythonState(rho, n, kind="density_matrix")`
 (`kind="dm"` is accepted as an alias; a flat `4**n` buffer is also accepted).
+`normalize=True` (default) divides statevectors by their norm and density matrices
+by their trace; `PurePythonState(data, n, *, normalize=False)` preserves the raw
+scaling for internal conversions while still rejecting zero norm/trace.
 `mean_z()` is statevector-only and raises `NotImplementedError` on density matrices;
 `fidelity` requires compatible kinds. It is what the Python path returns from
 `to_sf_state` and `simulate_tn`.
@@ -307,6 +392,50 @@ mixed = PurePythonState(rho, 2, kind="density_matrix")
 print(mixed.method, mixed.shape, round(mixed.purity(), 12))  # density_matrix (4, 4) 1.0
 ```
 
+## Helper contracts and edge cases
+
+### Generic contraction (`TensorNetwork`)
+
+- `add_tensor(name, data, inds)` requires `inds` to be a sequence of hashable labels
+  (passing a string or bytes raises `TypeError`), rejects duplicate tensor names
+  with `ValueError`, and checks `data.ndim == len(inds)`.
+- `contract(output_inds=None, optimize="auto")` keeps every index that appears
+  exactly once when `output_inds` is `None`. For an empty network it returns the
+  scalar `1.0` (still validating `output_inds`). An unknown output index raises
+  `KeyError`, a duplicate output index raises `ValueError`, and a non-output index
+  that appears only once raises `ValueError` instead of leaving a dangling leg.
+- `bond_indices` lists indices that occur exactly twice in total across exactly two
+  distinct tensors. `index_dim(ind)` scans every occurrence on every axis and raises
+  `KeyError` for unknown indices and `ValueError` when occurrences disagree.
+  `contraction_info` returns `(largest_intermediate, path)`, or `(0, [])` for an
+  empty network or when `opt_einsum` is unavailable.
+- Networks with more than 62 distinct indices fall back to an integer-labeled
+  general `opt_einsum` contraction, which requires `opt_einsum` and does not allow
+  the same index to repeat within a single tensor; if the requested strategy fails
+  it retries with `optimize="auto"`. Without `opt_einsum`, only `"auto"`,
+  `"auto-hq"`, `"greedy"`, `"optimal"` or an explicit path list are accepted and
+  unknown strategy strings raise `ValueError`.
+
+### Observables, gates and sampling helpers
+
+- `pauli_matrix(code)` accepts `"I"`, `"X"`, `"Y"`, `"Z"` (case-insensitive) or
+  integer codes `0..3`; invalid letters, booleans, non-integers and out-of-range
+  codes raise `ValueError`.
+- `parse_observable` accepts strings, mappings, sequences of labels/objects, engine
+  term tuples `(codes, coeff)` / `(codes, re, im)`, single Pauli objects and integer
+  code arrays. Note the ambiguity: a sequence `("X", "Z")` is two single-qubit
+  terms, while `"XZ"` is one two-qubit term; use the string form for multi-qubit
+  labels. Empty mappings/sequences produce `[]`, and width validation runs only
+  when `n_qubits` is given.
+- `sample_counts_from_probabilities(probs, shots, n_qubits, seed=None)` validates
+  `n_qubits >= 1` (integer, not bool), `len(probs) == 2**n_qubits`, and `shots` as
+  a non-negative integer (integral floats accepted; bools rejected). `shots=0`
+  returns `{}`, all-zero probabilities raise `ValueError`, and keys use the
+  standard Superfermion bitstring convention (leftmost character is qubit `n-1`).
+- `iter_circuit_gates(circuit, params=None)` yields `(name, qubits, U_little)` with
+  little-endian matrices over the returned qubits; `params=` without a callable
+  `bind` raises `TypeError`, and binding/symbol problems raise `ValueError`.
+
 ## Fast paths and limits
 
 - **`MPO.from_pauli_terms` fast path.** Untruncated builds (`max_bond=None`,
@@ -321,14 +450,17 @@ print(mixed.method, mixed.shape, round(mixed.purity(), 12))  # density_matrix (4
   62-distinct-index string-subscript ceiling. PEPS / PEPS3D / MERA contractions are
   exact double-layer contractions, so their cost grows quickly with lattice size and
   bond dimension; the ansatze target small and medium grids.
-- **Interop coverage.** `from_sf_state` accepts `"mps"`, `"ttn"`, `"peps"` and
-  `"mpo"` (not `"mera"`, which raises `NotImplementedError`); `evolve_circuit` and
-  `simulate_tn` accept `"mps"`, `"ttn"`, `"peps"` and `"peps3d"` (not `"mera"` or
-  `"mpo"`). On the Rust path, TTN/PEPS/PEPS3D densify the Rust statevector
+- **Interop coverage.** `from_sf_state` accepts `"mps"`, `"ttn"`, `"peps"`,
+  `"peps3d"` and `"mpo"`; converting a state to `"mera"` raises
+  `NotImplementedError` (an existing MERA object is returned as a copy).
+  `evolve_circuit` and `simulate_tn` accept `"mps"`, `"ttn"`, `"peps"` and
+  `"peps3d"` (not `"mera"` or `"mpo"`). On the Rust path, TTN/PEPS/PEPS3D densify
+  the Rust statevector
   (`n <= 20`), and supplying `initial_state` applies an exact dense unitary
   (`n <= 10`); use `path="python"` or `ansatz="mps"` for larger circuits.
-- **Random instances.** `random_tree`, `random_peps`, and `MERA.random` use NumPy RNG
-  streams seeded by `seed`; random networks are not instance-matched against other
+- **Random instances.** `random_tree`, `random_peps` (2D and 3D), and `MERA.random`
+  use NumPy RNG streams seeded by `seed` and return normalized states
+  (`norm_squared() == 1`); random networks are not instance-matched against other
   frameworks' RNGs (see the benchmark limitations).
 
 ## Benchmarks
@@ -338,11 +470,11 @@ The pre-registered `sf-tn-h2h-v1` head-to-head suite in
 quimb, TeNPy, ITensor / ITensorNetworks, the `tensor-network` contraction library,
 PennyLane and Cirq across 50 rows (MPS, MPO, TTN, 2D/3D PEPS, MERA, mid-circuit
 measurement, generic contraction and accuracy sweeps). Pooled paired-block medians
-over two sessions give 37 WIN / 0 LOSS / 9 TIE / 4 UNKNOWN rows and 74 WIN / 9 TIE /
+over two sessions give 37 WIN / 3 LOSS / 6 TIE / 4 UNKNOWN rows and 74 WIN / 3 LOSS / 6 TIE /
 1 UNKNOWN of 84 peer comparisons. Read the caveats before quoting numbers: three
 accuracy-sweep rows (`mps_bond_tvd_n16_chi2`, `peps2d_circuit_3x3_l4_chi2`,
 `mps_bond_exp_n200_chi8`) miss the pre-registered accuracy target for every engine;
-Aer's median is faster on three MPS rows (0.84x to 0.87x, inside the TIE band); timed
+Aer's median is faster on three MPS rows (0.75x to 0.80x, LOSS verdicts); timed
 scopes vary by row; measurements are from a single Windows host with single-thread
 libraries and are not an industry-standard benchmark. Full tables, accuracy gates
 and limitations are on the

@@ -180,9 +180,11 @@ class TensorNetwork:
     Example
     -------
     >>> net = TensorNetwork()
-    >>> net.add_tensor("psi", np.ones(4) / 2, ("s0", "s1"))
-    >>> net.add_tensor("phi", np.ones(4) / 2, ("s0", "s1"))
-    >>> float(net.contract())  # <psi|phi> style full contraction
+    >>> net.add_tensor("psi", np.ones((2, 2)) / 2, ("s0", "s1"))
+    'psi'
+    >>> net.add_tensor("phi", np.ones((2, 2)) / 2, ("s0", "s1"))
+    'phi'
+    >>> float(np.real(net.contract()))  # <psi|phi> style full contraction
     1.0
     """
 
@@ -197,8 +199,18 @@ class TensorNetwork:
         data: Any,
         inds: Sequence[Hashable],
     ) -> Hashable:
+        if isinstance(inds, (str, bytes)):
+            raise TypeError(
+                "inds must be a sequence of index labels, not a string; "
+                "pass a tuple/list such as ('a', 'b')"
+            )
         arr = np.asarray(data, dtype=np.complex128)
-        inds = tuple(inds)
+        try:
+            inds = tuple(inds)
+        except TypeError as exc:
+            raise TypeError(
+                f"inds must be an iterable of index labels, got {type(inds)!r}"
+            ) from exc
         if arr.ndim != len(inds):
             raise ValueError(
                 f"tensor {name!r} has {arr.ndim} axes but {len(inds)} indices"
@@ -253,8 +265,20 @@ class TensorNetwork:
 
     @property
     def bond_indices(self) -> List[Hashable]:
-        counts = self._index_counts()
-        return [ix for ix, c in counts.items() if c == 2]
+        totals: Dict[Hashable, int] = {}
+        owners: Dict[Hashable, int] = {}
+        for inds in self.inds.values():
+            local: Dict[Hashable, int] = {}
+            for ix in inds:
+                local[ix] = local.get(ix, 0) + 1
+            for ix, c in local.items():
+                totals[ix] = totals.get(ix, 0) + c
+                owners[ix] = owners.get(ix, 0) + 1
+        return [
+            ix
+            for ix in self.all_indices
+            if totals[ix] == 2 and owners[ix] == 2
+        ]
 
     def _index_counts(self) -> Dict[Hashable, int]:
         counts: Dict[Hashable, int] = {}
@@ -265,10 +289,14 @@ class TensorNetwork:
 
     def index_dim(self, ind: Hashable) -> int:
         dims = set()
+        found = False
         for name, inds in self.inds.items():
-            if ind in inds:
-                dims.add(self.tensors[name].shape[inds.index(ind)])
-        if not dims:
+            shape = self.tensors[name].shape
+            for ax, ix in enumerate(inds):
+                if ix == ind:
+                    found = True
+                    dims.add(int(shape[ax]))
+        if not found:
             raise KeyError(f"unknown index {ind!r}")
         if len(dims) != 1:
             raise ValueError(f"inconsistent dimensions for index {ind!r}: {dims}")
@@ -306,6 +334,15 @@ class TensorNetwork:
             optimize: contraction-path strategy forwarded to ``opt_einsum``.
         """
         if not self.tensors:
+            if output_inds is not None:
+                empty_output = list(output_inds)
+                seen_empty: set = set()
+                for ix in empty_output:
+                    if ix in seen_empty:
+                        raise ValueError(f"duplicate output index {ix!r}")
+                    seen_empty.add(ix)
+                for ix in empty_output:
+                    raise KeyError(f"output index {ix!r} not present in network")
             return np.array(1.0, dtype=np.complex128)
         if output_inds is None:
             output = list(self.open_indices)
@@ -347,11 +384,6 @@ class TensorNetwork:
 
         if len(arrays) == 1:
             arr = arrays[0]
-            # sum over any non-output axes even for a single tensor
-            keep_axes = [ix for ix in self.inds[names[0]] if ix in seen_out]
-            if len(keep_axes) == len(set(self.inds[names[0]])):
-                # no summation needed on duplicated label within one tensor
-                pass
             if _opt_einsum_mod is not None:
                 return np.asarray(_opt_einsum_mod.contract(expr, arr, optimize=optimize))
             return np.asarray(np.einsum(expr, arr))
@@ -374,7 +406,21 @@ class TensorNetwork:
                     expr, *arrays, optimize=optimize, backend="numpy"
                 )
         else:
-            result = np.einsum(expr, *arrays, optimize=optimize)
+            # numpy.einsum has no opt_einsum strategy names; map the standard
+            # opt_einsum keywords explicitly and reject unknown ones.
+            opt = optimize
+            if isinstance(opt, str):
+                if opt in ("auto", "auto-hq"):
+                    opt = True
+                elif opt in ("greedy", "optimal"):
+                    pass
+                else:
+                    raise ValueError(
+                        f"unknown optimize strategy {optimize!r}; expected "
+                        "'auto', 'auto-hq', 'greedy', 'optimal', or an "
+                        "explicit contraction path"
+                    )
+            result = np.einsum(expr, *arrays, optimize=opt)
         return np.asarray(result, dtype=np.complex128)
 
     def _contract_general(

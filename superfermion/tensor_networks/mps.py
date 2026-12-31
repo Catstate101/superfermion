@@ -24,6 +24,7 @@ import numpy as np
 
 from ._common import (
     TRUNCATION_WEIGHT_TOL,
+    choose_schmidt_keep,
     counts_key_from_bits,
     expectation_dense_terms,
     iter_circuit_gates,
@@ -33,6 +34,9 @@ from ._common import (
     sample_counts_from_probabilities,
     svd_truncate,
     tensor_to_vec,
+    validate_bond_cutoff,
+    validate_prune_tol,
+    validate_qubit_indices,
     vec_to_tensor,
 )
 
@@ -71,6 +75,7 @@ class MPS:
         discarded_weight: float = 0.0,
         truncation_events: int = 0,
     ) -> None:
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
         ts = [np.asarray(t, dtype=np.complex128) for t in tensors]
         if not ts:
             raise ValueError("MPS needs at least one tensor")
@@ -90,8 +95,8 @@ class MPS:
         if ts[0].shape[0] != 1 or ts[-1].shape[2] != 1:
             raise ValueError("open-boundary MPS must have leftmost/rightmost bond dimension 1")
         self.tensors: List[np.ndarray] = ts
-        self.max_bond = max_bond
-        self.cutoff = float(cutoff)
+        self.max_bond = cap
+        self.cutoff = cut
         self.discarded_weight = float(discarded_weight)
         self.truncation_events = int(truncation_events)
         # Mixed-canonical gauge tracker: sites [0, _lc_prefix) are left-canonical
@@ -194,9 +199,14 @@ class MPS:
         dimensions; pass ``prune_tol=0.0`` to preserve raw cap-sized slots.
         Zero-weight pruning is exact and does not count as a truncation event.
 
-        The sequential SVD loop is inlined (single pass, no per-cut helper or
-        constructor validation) to keep the dense-to-MPS construction fast.
+        The sequential SVD loop is inlined (single pass, no per-cut helper,
+        sharing the exact ``choose_schmidt_keep`` truncation rule with
+        :func:`svd_truncate`) to keep dense-to-MPS construction fast.
+        ``cutoff`` is a cumulative discarded-weight budget and ``max_bond``
+        must be ``>= 1`` (or ``None``).
         """
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
+        p_tol = validate_prune_tol(prune_tol)
         vec = np.asarray(psi, dtype=np.complex128).reshape(-1)
         if n_qubits is None:
             if vec.size < 1:
@@ -205,12 +215,14 @@ class MPS:
             if 2 ** n_qubits != vec.size:
                 raise ValueError(f"vector length {vec.size} is not a power of 2")
         n = int(n_qubits)
-        if vec.size != 2 ** n:
-            raise ValueError(f"vector length {vec.size} != 2**{n}")
         if n < 1:
             raise ValueError("n_qubits must be >= 1")
+        if vec.size != 2 ** n:
+            raise ValueError(f"vector length {vec.size} != 2**{n}")
         if n == 1:
-            return cls([vec.reshape(1, 2, 1)])
+            return cls._from_validated(
+                [vec.reshape(1, 2, 1)], cap, cut, 0.0, 0
+            )
 
         # Little-endian vector -> rank-n tensor with axis q = qubit q, then
         # left-to-right sequential Schmidt decomposition (TT-SVD).
@@ -221,39 +233,10 @@ class MPS:
         events = 0
         svd = np.linalg.svd
         rest = 1 << (n - 1)
-        prune = bool(prune_tol) and prune_tol > 0.0
-        cut = bool(cutoff) and cutoff > 0.0
-        cap = None if max_bond is None else int(max_bond)
-        p_tol = float(prune_tol)
-        c_tol = float(cutoff)
         for k in range(n - 1):
             Dl = C.shape[0]
             U, S, Vh = svd(C.reshape(Dl * 2, rest), full_matrices=False)
-            keep = int(S.size)
-            if prune and keep and S[0] > 0.0:
-                threshold = p_tol * S[0]
-                if not (S[-1] > threshold):
-                    significant = int(np.count_nonzero(S > threshold))
-                    if significant < 1:
-                        significant = 1
-                    if significant < keep:
-                        keep = significant
-            if cut:
-                # keep singular values whose cumulative tail is <= cutoff
-                s2 = S ** 2
-                tail = np.cumsum(s2[::-1])[::-1]
-                total = tail[0] if tail.size else 0.0
-                if total > 0:
-                    mask = s2 > c_tol * total
-                    if not np.any(mask):
-                        mask[0] = True
-                    keep_c = int(np.max(np.nonzero(mask)[0]) + 1)
-                    if keep_c < keep:
-                        keep = keep_c
-            if cap is not None and cap < keep:
-                keep = cap
-            if keep < 1:
-                keep = 1
+            keep = choose_schmidt_keep(S, cap, cut, prune_tol=p_tol)
             if keep < int(S.size):
                 removed = S[keep:]
                 dropped = float(np.dot(removed, removed))
@@ -268,7 +251,7 @@ class MPS:
             C = (S[:, None] * Vh).reshape((Dr,) + (2,) * (n - k - 1))
             rest >>= 1
         tensors.append(C.reshape(C.shape[0], 2, 1))
-        return cls._from_validated(tensors, max_bond, cutoff, discarded, events)
+        return cls._from_validated(tensors, cap, cut, discarded, events)
 
     # ------------------------------------------------------------------
     # Basic properties
@@ -419,7 +402,7 @@ class MPS:
         U = np.asarray(U, dtype=np.complex128)
         if U.shape != (2, 2):
             raise ValueError("one-site gate must be a 2x2 matrix")
-        q = int(q)
+        q = validate_qubit_indices([q], self.n_qubits)[0]
         A = self.tensors[q]
         # new[l, o, r] = sum_s U[o, s] A[l, s, r]
         self.tensors[q] = np.einsum("os,lsr->lor", U, A)
@@ -474,21 +457,23 @@ class MPS:
         U = np.asarray(U, dtype=np.complex128)
         if U.shape != (4, 4):
             raise ValueError("two-site gate must be a 4x4 matrix")
-        q0, q1 = int(qubits[0]), int(qubits[1])
+        q0, q1 = validate_qubit_indices(qubits, self.n_qubits)
         if q0 == q1:
             raise ValueError("two-site gate requires distinct qubits")
         a, b = (q0, q1) if q0 < q1 else (q1, q0)
         U = _reorder_two_qubit_gate(U, [q0, q1], [a, b])
-        cap = self.max_bond if max_bond is None else max_bond
+        eff_max = self.max_bond if max_bond is None else max_bond
+        cap, cut = validate_bond_cutoff(eff_max, cutoff)
         if b == a + 1:
-            self._apply_two_site_adjacent(U, a, cap, cutoff)
+            self._apply_two_site_adjacent(U, a, cap, cut)
             return self
-        # route qubit a next to b with nearest-neighbour SWAPs, apply, undo
+        # route qubit a next to b with exact nearest-neighbour SWAPs (no
+        # truncation or counter updates), apply the gate, then undo routing.
         for i in range(a, b - 1):
-            self._apply_two_site_adjacent(_SWAP_LITTLE, i, cap, cutoff)
-        self._apply_two_site_adjacent(U, b - 1, cap, cutoff)
+            self._apply_two_site_adjacent(_SWAP_LITTLE, i, None, 0.0)
+        self._apply_two_site_adjacent(U, b - 1, cap, cut)
         for i in range(b - 2, a - 1, -1):
-            self._apply_two_site_adjacent(_SWAP_LITTLE, i, cap, cutoff)
+            self._apply_two_site_adjacent(_SWAP_LITTLE, i, None, 0.0)
         return self
 
     def _apply_two_site_adjacent(
@@ -539,13 +524,22 @@ class MPS:
         cutoff: float = 0.0,
     ) -> "MPS":
         """Apply a 1- or 2-qubit gate (little-endian over ``qubits``)."""
-        if isinstance(qubits, (int, np.integer)):
-            qubits = [int(qubits)]
-        qubits = [int(q) for q in qubits]
-        if len(qubits) == 1:
-            return self.apply_one_site_gate(U, qubits[0])
-        if len(qubits) == 2:
-            return self.apply_two_site_gate(U, qubits, max_bond=max_bond, cutoff=cutoff)
+        validate_bond_cutoff(max_bond, cutoff)
+        if isinstance(qubits, (int, np.integer, bool, np.bool_)):
+            qlist = [qubits]
+        else:
+            try:
+                qlist = list(qubits)
+            except TypeError as exc:
+                raise ValueError(
+                    f"qubits must be an int or a sequence of ints, got {qubits!r}"
+                ) from exc
+        if len(qlist) == 1:
+            return self.apply_one_site_gate(U, qlist[0])
+        if len(qlist) == 2:
+            return self.apply_two_site_gate(
+                U, qlist, max_bond=max_bond, cutoff=cutoff
+            )
         raise NotImplementedError("MPS.apply_gate supports 1- and 2-qubit gates")
 
     def apply_circuit(
@@ -557,13 +551,15 @@ class MPS:
         params: Mapping[str, Any] | None = None,
     ) -> "MPS":
         n = self.n_qubits
-        cap = self.max_bond if max_bond is None else max_bond
+        eff_max = self.max_bond if max_bond is None else max_bond
+        cap, cut = validate_bond_cutoff(eff_max, cutoff)
         wire_at_site = list(range(n))
         site_of_wire = list(range(n))
         routed = False
 
         def swap_adjacent(s: int) -> None:
-            self._apply_two_site_adjacent(_SWAP_LITTLE, s, cap, cutoff)
+            # Routing SWAPs are exact: never truncate or touch counters.
+            self._apply_two_site_adjacent(_SWAP_LITTLE, s, None, 0.0)
             w0, w1 = wire_at_site[s], wire_at_site[s + 1]
             wire_at_site[s], wire_at_site[s + 1] = w1, w0
             site_of_wire[w0] = s + 1
@@ -575,10 +571,10 @@ class MPS:
                     f"MPS gate application does not support {len(qubits)}-qubit gate {name!r}"
                 )
             if len(qubits) == 1:
-                q = int(qubits[0])
+                q = validate_qubit_indices([qubits[0]], n)[0]
                 self.apply_one_site_gate(U, site_of_wire[q])
                 continue
-            q0, q1 = int(qubits[0]), int(qubits[1])
+            q0, q1 = validate_qubit_indices(qubits, n)
             if q0 == q1:
                 raise ValueError("two-site gate requires distinct qubits")
             p0 = site_of_wire[q0]
@@ -596,21 +592,21 @@ class MPS:
             a, b = (p0, p1) if p0 < p1 else (p1, p0)
             order = [wire_at_site[a], wire_at_site[b]]
             U_ab = _reorder_two_qubit_gate(U, [q0, q1], order)
-            self._apply_two_site_adjacent(U_ab, a, cap, cutoff)
+            self._apply_two_site_adjacent(U_ab, a, cap, cut)
         if routed:
             # Restore logical wire order once at the end of the circuit.
             for target in range(n):
                 pos = wire_at_site.index(target)
                 while pos > target:
                     s = pos - 1
-                    self._apply_two_site_adjacent(_SWAP_LITTLE, s, cap, cutoff)
+                    self._apply_two_site_adjacent(_SWAP_LITTLE, s, None, 0.0)
                     w0, w1 = wire_at_site[s], wire_at_site[s + 1]
                     wire_at_site[s], wire_at_site[s + 1] = w1, w0
                     site_of_wire[w0] = s + 1
                     site_of_wire[w1] = s
                     pos -= 1
-            if (cap is not None and self.max_bond_dimension > cap) or cutoff > 0.0:
-                self.compress(max_bond=cap, cutoff=cutoff)
+            if (cap is not None and self.max_bond_dimension > cap) or cut > 0.0:
+                self.compress(max_bond=cap, cutoff=cut)
         return self
 
     # ------------------------------------------------------------------
@@ -661,6 +657,8 @@ class MPS:
         prune_tol: float = _PRUNE_TOL,
     ) -> "MPS":
         """Variational-free SVD compression sweep (right-canonical, then truncate left->right)."""
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
+        validate_prune_tol(prune_tol)
         n = self.n_qubits
         if n > 1:
             self._right_canonicalize_from(0)
@@ -669,7 +667,7 @@ class MPS:
             Dl, d, Dr = A.shape
             M = A.reshape(Dl * d, Dr)
             U, S, Vh, dropped = svd_truncate(
-                M, max_bond=max_bond, cutoff=cutoff, prune_tol=prune_tol
+                M, max_bond=cap, cutoff=cut, prune_tol=prune_tol
             )
             r = U.shape[1]
             dropped_val = float(dropped)
@@ -682,7 +680,7 @@ class MPS:
             self.tensors[q + 1] = np.einsum("lr,rsw->lsw", carry, nxt)
         self._lc_prefix = max(0, n - 1)
         self._rc_start = n
-        self.max_bond = max_bond if max_bond is not None else self.max_bond
+        self.max_bond = cap if cap is not None else self.max_bond
         return self
 
     def right_environments(self) -> List[np.ndarray]:
@@ -786,9 +784,12 @@ class MPO:
         self,
         tensors: Sequence[Any],
         *,
+        max_bond: int | None = None,
+        cutoff: float = 0.0,
         discarded_weight: float = 0.0,
         truncation_events: int = 0,
     ) -> None:
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
         raw = [np.asarray(t) for t in tensors]
         if not raw:
             raise ValueError("MPO needs at least one tensor")
@@ -810,6 +811,8 @@ class MPO:
         if ts[0].shape[0] != 1 or ts[-1].shape[3] != 1:
             raise ValueError("open-boundary MPO must have boundary bond dim 1")
         self.tensors: List[np.ndarray] = ts
+        self.max_bond = cap
+        self.cutoff = cut
         self.discarded_weight = float(discarded_weight)
         self.truncation_events = int(truncation_events)
 
@@ -839,12 +842,28 @@ class MPO:
         return int(sum(int(t.nbytes) for t in self.tensors))
 
     def copy(self) -> "MPO":
-        return MPO([t.copy() for t in self.tensors])
+        return MPO(
+            [t.copy() for t in self.tensors],
+            max_bond=self.max_bond,
+            cutoff=self.cutoff,
+            discarded_weight=self.discarded_weight,
+            truncation_events=self.truncation_events,
+        )
 
     # ------------------------------------------------------------------
     @classmethod
     def identity(cls, n_qubits: int) -> "MPO":
+        if isinstance(n_qubits, (bool, np.bool_)) or not isinstance(
+            n_qubits, (int, np.integer)
+        ):
+            raise ValueError(
+                f"MPO.identity requires an integer n_qubits >= 1, got {n_qubits!r}"
+            )
         n = int(n_qubits)
+        if n < 1:
+            raise ValueError(
+                f"MPO.identity requires n_qubits >= 1, got {n_qubits!r}"
+            )
         tensors = []
         for q in range(n):
             t = np.zeros((1, 2, 2, 1), dtype=np.complex128)
@@ -876,15 +895,25 @@ class MPO:
         cutoff: float = 0.0,
     ) -> "MPO":
         """Exact / truncated MPO decomposition of a ``(2**n, 2**n)`` matrix."""
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
         A = np.asarray(matrix, dtype=np.complex128)
         if A.ndim != 2 or A.shape[0] != A.shape[1]:
             raise ValueError("matrix must be square (2**n, 2**n)")
         dim = A.shape[0]
+        if dim < 2:
+            raise ValueError(
+                f"matrix dimension {dim} is too small; MPO.from_dense_matrix "
+                "requires n_qubits >= 1 (matrix dimension >= 2)"
+            )
         if n_qubits is None:
             n_qubits = int(round(np.log2(dim)))
             if 2 ** n_qubits != dim:
                 raise ValueError(f"matrix dimension {dim} is not a power of 2")
         n = int(n_qubits)
+        if n < 1:
+            raise ValueError(
+                f"MPO.from_dense_matrix requires n_qubits >= 1, got {n_qubits!r}"
+            )
         if dim != 2 ** n:
             raise ValueError(f"matrix dimension {dim} != 2**{n}")
         T = A.reshape((2,) * n + (2,) * n)
@@ -897,7 +926,7 @@ class MPO:
         if n == 1:
             t = np.zeros((1, 2, 2, 1), dtype=np.complex128)
             t[0, :, :, 0] = A.T
-            return cls([t])
+            return cls([t], max_bond=cap, cutoff=cut)
         tensors: List[np.ndarray] = []
         discarded = 0.0
         events = 0
@@ -906,7 +935,9 @@ class MPO:
             Dl = C.shape[0]
             rest = int(np.prod(C.shape[2:])) if C.ndim > 2 else 1
             M = C.reshape(Dl * 4, rest)
-            U, S, Vh, dropped = svd_truncate(M, max_bond=max_bond, cutoff=cutoff)
+            U, S, Vh, dropped = svd_truncate(
+                M, max_bond=cap, cutoff=cut
+            )
             Dr = U.shape[1]
             if dropped > TRUNCATION_WEIGHT_TOL:
                 events += 1
@@ -914,7 +945,13 @@ class MPO:
             tensors.append(U.reshape(Dl, 2, 2, Dr))
             C = (S[:, None] * Vh).reshape((Dr,) + (4,) * (n - k - 1))
         tensors.append(C.reshape(C.shape[0], 2, 2, 1))
-        return cls(tensors, discarded_weight=discarded, truncation_events=events)
+        return cls(
+            tensors,
+            max_bond=cap,
+            cutoff=cut,
+            discarded_weight=discarded,
+            truncation_events=events,
+        )
 
     @classmethod
     def from_density_matrix(
@@ -994,31 +1031,41 @@ class MPO:
         max_bond: int | None = None,
         cutoff: float = 0.0,
         prune_tol: float = _PRUNE_TOL,
-    ) -> "MPO":
+    ) -> "MPO | Tuple[MPO, List[Tuple[Tuple[int, ...], complex]]]":
         """Minimal-bond MPO built directly from Pauli terms (no densification).
 
         The coefficient tensor over Pauli strings is decomposed sequentially
         (TT-SVD) with per-step SVDs of size ``(4 r) x (#distinct suffixes)``.
         This is exact for arbitrary ``n_qubits`` and produces minimal ranks
         instead of the non-minimal direct-sum construction of repeated ``add``.
+
+        When ``return_terms=True`` the method returns ``(mpo, terms)`` where
+        ``terms`` is the normalised parsed term list
+        ``[(codes_tuple, complex_coeff), ...]`` from :func:`parse_observable`
+        (before duplicate merging).  ``max_bond`` must be ``>= 1`` or ``None``
+        and ``cutoff`` must be finite and ``>= 0``.
         """
         n = int(n_qubits)
         if n < 1:
             raise ValueError("n_qubits must be >= 1")
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
+        tol = validate_prune_tol(prune_tol)
         terms = parse_observable(observable, n)
         if not terms:
             raise ValueError("observable has no terms")
-        if (
-            n > 1
-            and max_bond is None
-            and cutoff is not None
-            and float(cutoff) <= 0.0
-        ):
+
+        def _pack(result: "MPO") -> Any:
+            return (result, terms) if return_terms else result
+
+        if n > 1 and cap is None and cut == 0.0:
             # Additive fast path for the untruncated case: dict suffix ids,
             # real float64 SVD when coefficients are real, inline singular-
             # value pruning and cached basis contraction.  Truncating or
             # degenerate cases keep using the reference TT-SVD code below.
-            return cls._from_pauli_terms_ttsvd_fast(terms, n, prune_tol)
+            mpo = cls._from_pauli_terms_ttsvd_fast(terms, n, tol)
+            mpo.max_bond = cap
+            mpo.cutoff = cut
+            return _pack(mpo)
         merged: Dict[Tuple[int, ...], complex] = {}
         for codes, coeff in terms:
             key = tuple(int(c) for c in codes)
@@ -1033,14 +1080,14 @@ class MPO:
             tensors = [
                 np.zeros((1, 2, 2, 1), dtype=np.complex128) for _ in range(n)
             ]
-            return cls(tensors)
+            return _pack(cls(tensors, max_bond=cap, cutoff=cut))
         if n == 1:
             local = np.zeros((2, 2), dtype=np.complex128)
             for codes, coeff in items:
                 local += coeff * basis[int(codes[0])]
             t = np.zeros((1, 2, 2, 1), dtype=np.complex128)
             t[0, :, :, 0] = local
-            return cls([t])
+            return _pack(cls([t], max_bond=cap, cutoff=cut))
 
         # Represent the term list as a dense integer Pauli-code array.  Suffix
         # states at each cut are indexed with compact integer ids (computed
@@ -1073,7 +1120,7 @@ class MPO:
         events = 0
         for q in range(n - 1):
             U, S, Vh, dropped = svd_truncate(
-                M, max_bond=max_bond, cutoff=cutoff, prune_tol=prune_tol
+                M, max_bond=cap, cutoff=cut, prune_tol=tol
             )
             r_next = U.shape[1]
             dropped_val = float(dropped)
@@ -1093,8 +1140,14 @@ class MPO:
             M3[:, suf_code[q + 1], suf_next[q + 1]] = entries.T
             M = M3.reshape(r_next * 4, nxt_cols)
             r_cur = r_next
-        return cls(
-            tensors, discarded_weight=discarded, truncation_events=events
+        return _pack(
+            cls(
+                tensors,
+                max_bond=cap,
+                cutoff=cut,
+                discarded_weight=discarded,
+                truncation_events=events,
+            )
         )
 
     @classmethod
@@ -1268,9 +1321,11 @@ class MPO:
         if other.n_qubits != self.n_qubits:
             raise ValueError("MPO addition requires equal qubit counts")
         n = self.n_qubits
+        dw = self.discarded_weight + other.discarded_weight
+        te = self.truncation_events + other.truncation_events
         if n == 1:
             t = self.tensors[0] + other.tensors[0]
-            return MPO([t])
+            return MPO([t], discarded_weight=dw, truncation_events=te)
         out: List[np.ndarray] = []
         A0, B0 = self.tensors[0], other.tensors[0]
         out.append(np.concatenate([A0, B0], axis=3))
@@ -1283,12 +1338,18 @@ class MPO:
             C[dlA:, :, :, drA:] = Bq
             out.append(C)
         out.append(np.concatenate([self.tensors[-1], other.tensors[-1]], axis=0))
-        return MPO(out)
+        return MPO(out, discarded_weight=dw, truncation_events=te)
 
     def scale(self, factor: complex) -> "MPO":
         out = [t.copy() for t in self.tensors]
         out[0] = out[0] * factor
-        return MPO(out)
+        return MPO(
+            out,
+            max_bond=self.max_bond,
+            cutoff=self.cutoff,
+            discarded_weight=self.discarded_weight,
+            truncation_events=self.truncation_events,
+        )
 
     def multiply(self, other: "MPO") -> "MPO":
         """Composition of two MPOs (operator product ``self @ other``)."""
@@ -1307,7 +1368,11 @@ class MPO:
                     A.shape[0] * B.shape[0], 2, 2, A.shape[3] * B.shape[3]
                 )
             )
-        return MPO(out)
+        return MPO(
+            out,
+            discarded_weight=self.discarded_weight + other.discarded_weight,
+            truncation_events=self.truncation_events + other.truncation_events,
+        )
 
     def __matmul__(self, other: Any) -> "MPO":
         if isinstance(other, MPO):
@@ -1326,6 +1391,8 @@ class MPO:
             raise TypeError("MPO.apply expects an MPS")
         if mps.n_qubits != self.n_qubits:
             raise ValueError("MPO and MPS qubit counts differ")
+        eff_max = mps.max_bond if max_bond is None else max_bond
+        cap, cut = validate_bond_cutoff(eff_max, cutoff)
         out = []
         for A, W in zip(mps.tensors, self.tensors):
             # A: (dm_l, in, dm_r); W: (w_l, in, out, w_r)
@@ -1333,9 +1400,11 @@ class MPO:
             # axes (a, l, o, b, w) -> combine left (a,l) and right (b,w)
             t = t.reshape(A.shape[0] * W.shape[0], 2, A.shape[2] * W.shape[3])
             out.append(t)
-        res = MPS(out).compress(max_bond=max_bond, cutoff=cutoff)
+        res = MPS(out).compress(max_bond=cap, cutoff=cut)
         res.discarded_weight = mps.discarded_weight + res.discarded_weight
         res.truncation_events = mps.truncation_events + res.truncation_events
+        res.max_bond = cap
+        res.cutoff = cut
         return res
 
     def expectation(self, mps: MPS) -> float | complex:
@@ -1355,8 +1424,11 @@ class MPO:
         truncates with ``max_bond`` / ``cutoff`` while ``prune_tol`` removes
         numerical-zero singular values that would otherwise inflate bonds.
         """
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
+        validate_prune_tol(prune_tol)
         n = self.n_qubits
         if n == 1:
+            self.max_bond = cap if cap is not None else self.max_bond
             return self
         # Right-to-left QR: sites 1..n-1 become right-canonical.
         for q in range(n - 1, 0, -1):
@@ -1376,7 +1448,7 @@ class MPO:
             Dr = A.shape[3]
             M = A.reshape(Dl * 4, Dr)
             U, S, Vh, dropped = svd_truncate(
-                M, max_bond=max_bond, cutoff=cutoff, prune_tol=prune_tol
+                M, max_bond=cap, cutoff=cut, prune_tol=prune_tol
             )
             r = U.shape[1]
             dropped_val = float(dropped)
@@ -1387,6 +1459,7 @@ class MPO:
             carry = S[:, None] * Vh
             nxt = self.tensors[q + 1]
             self.tensors[q + 1] = np.einsum("rx,xiow->riow", carry, nxt)
+        self.max_bond = cap if cap is not None else self.max_bond
         return self
 
     def __repr__(self) -> str:  # pragma: no cover - cosmetic

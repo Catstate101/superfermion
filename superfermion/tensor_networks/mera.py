@@ -699,8 +699,35 @@ class MERA:
         self.L = int(round(np.log2(n)))
         # infer bond dim from top/isometries if not explicit
         top = np.asarray(top, dtype=np.complex128)
+        if top.ndim < 2:
+            raise ValueError(
+                f"top tensor must have shape (d, d), got {top.shape}"
+            )
         inferred = int(top.shape[0])
-        self.bond_dim = int(bond_dim) if bond_dim is not None else inferred
+        if bond_dim is not None and (
+            isinstance(bond_dim, bool)
+            or not isinstance(bond_dim, (int, np.integer))
+        ):
+            raise ValueError(
+                f"bond_dim must be an integer or None, got {bond_dim!r}"
+            )
+        if n == 2:
+            # A two-qubit MERA has a single level and no virtual bonds; the
+            # only valid bond_dim is therefore 2 (matching the top shape).
+            if bond_dim is not None and int(bond_dim) != 2:
+                raise ValueError(
+                    "MERA with n_qubits=2 has no virtual bonds; bond_dim "
+                    f"must be 2, got {int(bond_dim)}"
+                )
+            self.bond_dim = 2
+        else:
+            D = int(bond_dim) if bond_dim is not None else inferred
+            if not 1 <= D <= 4:
+                raise ValueError(
+                    "MERA binary topology requires 1 <= bond_dim <= "
+                    f"phys_dim**2 = 4, got {D}"
+                )
+            self.bond_dim = D
         self.unitaries: List[List[np.ndarray]] = [
             [np.asarray(u, dtype=np.complex128) for u in level] for level in unitaries
         ]
@@ -718,7 +745,14 @@ class MERA:
         n = int(n_qubits)
         if n < 2 or (n & (n - 1)) != 0:
             raise ValueError("MERA.random requires n_qubits to be a power of two >= 2")
+        if isinstance(bond_dim, bool):
+            raise ValueError("bond_dim must be a positive integer")
         D = int(bond_dim)
+        if n == 2 and D != 2:
+            raise ValueError(
+                "MERA with n_qubits=2 has no virtual bonds; bond_dim "
+                f"must be 2, got {D}"
+            )
         if not 1 <= D <= 4:
             raise ValueError(
                 "MERA binary topology requires 1 <= bond_dim <= phys_dim**2 = 4"
