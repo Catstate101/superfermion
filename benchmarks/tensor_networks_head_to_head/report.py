@@ -982,11 +982,14 @@ def _render_row_block(row: Dict[str, Any], lines: List[str], level: int = 3) -> 
 def render_report(manifest: Dict[str, Any], validation: Dict[str, Any], scorecard: Dict[str, Any]) -> str:
     lines: List[str] = []
     w = lines.append
-    w("# Superfermion 0.1.31 Head-to-Head Tensor-Network Benchmark Report")
+    env = manifest.get("environment", {})
+    w(
+        f"# Superfermion {env.get('superfermion_version')} "
+        "Head-to-Head Tensor-Network Benchmark Report"
+    )
     w("")
     w(f"- Generated (UTC): `{scorecard['generated_utc']}`")
     w(f"- Protocol: `{C.PROTOCOL_VERSION}` · Manifest SHA-256: `{scorecard['manifest_sha256']}`")
-    env = manifest.get("environment", {})
     w(
         f"- Superfermion version: `{env.get('superfermion_version')}` · Python: `{env.get('python_exe')}` · "
         f"Julia: `{env.get('julia_exe')}`"
@@ -1258,7 +1261,7 @@ def render_report(manifest: Dict[str, Any], validation: Dict[str, Any], scorecar
     w("## Reproduction")
     w("")
     w("```powershell")
-    w(r"cd c:\Users\ASUS\OneDrive\Desktop\sfdocs\superfermion\benchmarks\tensor_networks_head_to_head")
+    w(r"cd <path-to-superfermion-repo>\benchmarks\tensor_networks_head_to_head")
     w(r"D:\sf_bench_venv\Scripts\python.exe prepare_inputs.py")
     w(r"D:\sf_bench_venv\Scripts\python.exe run_head_to_head.py --session all")
     w(r"D:\sf_bench_venv\Scripts\python.exe report.py")

@@ -118,21 +118,21 @@ Superfermion's native Rust lanes and additive Python tensor-network package with
 quimb, TeNPy, ITensor / ITensorNetworks, the `tensor-network` library, Qiskit Aer,
 PennyLane and Cirq. Every engine-row cell runs in a fresh worker process with paired
 ABBA blocks over two sessions, on one pinned Windows 11 host with all libraries
-single-threaded (Superfermion 0.1.31).
+single-threaded (Superfermion 0.1.32).
 
 **Table (sf-tn-h2h-v1 verdicts) - Pre-registered verdict counts**
 
 | Slice | WIN | LOSS | TIE | UNKNOWN | Total |
 |---|---:|---:|---:|---:|---:|
-| Rows | 37 | 0 | 9 | 4 | 50 |
-| Peer comparisons | 74 | 0 | 9 | 1 | 84 |
+| Rows | 37 | 3 | 6 | 4 | 50 |
+| Peer comparisons | 74 | 3 | 6 | 1 | 84 |
 
-By family the rows split `mps` 8/0/6/0, `mpo` 5/0/2/0, `ttn` 3/0/1/1, `peps2d`
+By family the rows split `mps` 9/3/2/0, `mpo` 4/0/3/0, `ttn` 3/0/1/1, `peps2d`
 10/0/0/0, `peps3d` 1/0/0/3, `mera` 6/0/0/0 and `mcm` 4/0/0/0 in
 WIN/LOSS/TIE/UNKNOWN order.
 
 The validation report (manifest SHA-256
-`e0ecf7a50ebe972d3fa76bfa96ef5eed7d02187145380fcfb990852665d82362`) records
+`15b5282e0868f587d96637f7c3b542c071f41f073203a88e0944093e2f69d606`) records
 `ok = true`, `inputs_verified = true`, `manifest_hash_ok = true`, zero problems and
 two warnings: ITensorNetworks 0.22.0's dense TTN constructor is broken upstream, so
 `ttn_from_dense_brick4_n16` is `not_offered` for `itensor_ttn` in both sessions.
@@ -142,7 +142,7 @@ Each session holds 412 records, 134 cells and 278 timed samples (133 `ok`, 1
 Read the caveats before quoting a number: three lossy-cap accuracy-sweep rows
 (`mps_bond_tvd_n16_chi2`, `mps_bond_exp_n200_chi8`, `peps2d_circuit_3x3_l4_chi2`)
 miss their pre-registered accuracy target for every engine measured; Aer's median
-is faster on three MPS rows inside the TIE band (0.84x to 0.87x); PEPS 3D native
+is faster on three MPS rows (0.75x to 0.80x, LOSS verdicts); PEPS 3D native
 rows are solo measurements reported UNKNOWN, never wins; `sf_core` MPS rows exclude
 Python `Circuit` and `to_ir()` build time from the scored timer (sensitivity in the
 report); quimb and TeNPy were not measured on `mps_brick12_n200`; and each pooled

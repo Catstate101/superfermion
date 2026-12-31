@@ -33,8 +33,8 @@ macOS CI runner fixes.
   the native engines.
 - **Benchmark suites and docs**: the `sf-tn-h2h-v1` tensor-network
   head-to-head suite (50-row scorecard, pooled paired blocks over two
-  sessions: 37 WIN / 0 LOSS / 9 TIE / 4 UNKNOWN rows, and 74 WIN / 0 LOSS /
-  9 TIE / 1 UNKNOWN of 84 peer comparisons, with instance-matching and budget
+  sessions: 37 WIN / 3 LOSS / 6 TIE / 4 UNKNOWN rows, and 74 WIN / 3 LOSS /
+  6 TIE / 1 UNKNOWN of 84 peer comparisons, with instance-matching and budget
   limitations recorded in the scorecard) and the QEC decoder scorecard (native
   MWPM parity with PyMatching on 30/30 code-capacity points and 15/15 DEM
   points; details in `benchmarks/qec_scorecard/report.md`), plus the

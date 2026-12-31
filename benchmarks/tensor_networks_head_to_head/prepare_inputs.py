@@ -283,12 +283,13 @@ def main() -> None:
         if path.is_file():
             inputs_sha[path.relative_to(C.INPUTS_DIR).as_posix()] = C.sha256_file(path)
     sf_path = Path(sf.__file__).resolve()
+    sf_version = getattr(sf, "__version__", None)
     manifest: Dict[str, Any] = {
         "schema": C.SCHEMA_MANIFEST,
         "protocol_version": C.PROTOCOL_VERSION,
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "description": (
-            "Pre-registered head-to-head tensor-network benchmark: Superfermion 0.1.31 "
+            f"Pre-registered head-to-head tensor-network benchmark: Superfermion {sf_version} "
             "vs installed native peers across MPS, MPO, TTN, PEPS 2D/3D, MERA, "
             "mid-circuit measurement, and generic labeled contraction lanes."
         ),
@@ -300,7 +301,7 @@ def main() -> None:
             "julia_depot": C.JULIA_DEPOT,
             "tmp_dir": C.TMP_DIR,
             "pinned_env": C.PINNED_ENV,
-            "superfermion_version": getattr(sf, "__version__", None),
+            "superfermion_version": sf_version,
             "superfermion_path": str(sf_path),
         },
         "methodology": {

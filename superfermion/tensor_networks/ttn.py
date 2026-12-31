@@ -28,6 +28,9 @@ from ._common import (
     sample_counts_from_probabilities,
     svd_truncate,
     tensor_to_vec,
+    validate_bond_cutoff,
+    validate_prune_tol,
+    validate_qubit_indices,
     vec_to_tensor,
 )
 from .mps import _reorder_two_qubit_gate
@@ -50,6 +53,7 @@ class TTN:
         # ``tensors`` is expected in the layout produced by ``_init_topology``:
         # pre-order node ids from a fresh topology builder.  Prefer the
         # ``from_statevector`` / ``random_tree`` / ``product_state`` constructors.
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
         if not tensors:
             raise ValueError("TTN needs at least one tensor")
         # Infer a complete balanced tree topology from the supplied tensors if
@@ -70,8 +74,8 @@ class TTN:
                     f"node {idx} expects {expected_ndim} axes, got shape {t.shape}"
                 )
             self.tensors[idx] = t
-        self.max_bond = max_bond
-        self.cutoff = float(cutoff)
+        self.max_bond = cap
+        self.cutoff = cut
         self.discarded_weight = float(discarded_weight)
         self.truncation_events = int(truncation_events)
         self._validate_edges()
@@ -136,10 +140,11 @@ class TTN:
     # ------------------------------------------------------------------
     @classmethod
     def _empty(cls, n_qubits: int, max_bond: int | None, cutoff: float) -> "TTN":
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
         obj = cls.__new__(cls)
         obj._init_topology(n_qubits)
-        obj.max_bond = max_bond
-        obj.cutoff = float(cutoff)
+        obj.max_bond = cap
+        obj.cutoff = cut
         obj.discarded_weight = 0.0
         obj.truncation_events = 0
         return obj
@@ -201,17 +206,23 @@ class TTN:
         raw cap-sized bonds. Zero-weight pruning is exact and does not count as
         a truncation event.
         """
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
+        tol = validate_prune_tol(prune_tol)
         vec = np.asarray(psi, dtype=np.complex128).reshape(-1)
+        if vec.size < 1:
+            raise ValueError("statevector must be non-empty")
         if n_qubits is None:
             n_qubits = int(round(np.log2(vec.size)))
             if 2 ** n_qubits != vec.size:
                 raise ValueError(f"vector length {vec.size} is not a power of 2")
         n = int(n_qubits)
+        if n < 1:
+            raise ValueError("n_qubits must be >= 1")
         if vec.size != 2 ** n:
             raise ValueError(f"vector length {vec.size} != 2**{n}")
-        obj = cls._empty(n, max_bond, cutoff)
+        obj = cls._empty(n, cap, cut)
         T = vec_to_tensor(vec, n).reshape((1,) + (2,) * n)
-        obj._decompose_into(T, obj.root, max_bond, cutoff, prune_tol)
+        obj._decompose_into(T, obj.root, cap, cut, tol)
         return obj
 
     @classmethod
@@ -220,15 +231,28 @@ class TTN:
     ) -> "TTN":
         """Random (isometry-canonical, normalised) TTN for tests/benchmarks."""
         n = int(n_qubits)
+        if n < 1:
+            raise ValueError("n_qubits must be >= 1")
         D = int(bond_dim)
+        if D < 1:
+            raise ValueError("bond_dim must be >= 1")
         obj = cls._empty(n, D, 0.0)
         rng = np.random.default_rng(seed)
         # Build bottom-up.  Each non-root node is a random isometry from its
         # (l, r) child bonds to its parent bond; leaves map their parent bond
         # to the 2-dimensional physical space.  The root is a normalised
-        # rank-3 tensor with parent bond dimension 1.
+        # rank-3 tensor with parent bond dimension 1 (or a normalised shape
+        # (1, 2) leaf when n == 1).
         for idx in range(len(obj.tensors) - 1, -1, -1):
-            if obj.is_leaf[idx]:
+            if idx == obj.root and obj.is_leaf[idx]:
+                vec = rng.normal(size=2) + 1j * rng.normal(size=2)
+                nrm = float(np.linalg.norm(vec))
+                if nrm > 0.0:
+                    vec = vec / nrm
+                else:
+                    vec = np.array([1.0, 0.0], dtype=np.complex128)
+                obj.tensors[idx] = vec.reshape(1, 2).astype(np.complex128)
+            elif obj.is_leaf[idx]:
                 dp = min(D, 2)
                 z = rng.normal(size=(2, dp)) + 1j * rng.normal(size=(2, dp))
                 q, _ = np.linalg.qr(z)  # columns orthonormal
@@ -252,6 +276,7 @@ class TTN:
                     # N[p, l, r] = Q[l*Dr + r, p] is an isometry parent -> (l,r)
                     N = q.T.reshape(dp, Dl, Dr)
                     obj.tensors[idx] = N.astype(np.complex128)
+        obj._validate_edges()
         return obj
 
     # ------------------------------------------------------------------
@@ -419,7 +444,8 @@ class TTN:
         U = np.asarray(U, dtype=np.complex128)
         if U.shape != (2, 2):
             raise ValueError("one-site gate must be a 2x2 matrix")
-        node = self.site_to_node[int(q)]
+        q = validate_qubit_indices([q], self.n_qubits)[0]
+        node = self.site_to_node[q]
         t = self.tensors[node]
         assert t is not None
         # new[p, o] = sum_s t[p, s] U[o, s] = (t @ U.T)[p, o]
@@ -644,14 +670,15 @@ class TTN:
         U = np.asarray(U, dtype=np.complex128)
         if U.shape != (4, 4):
             raise ValueError("two-site gate must be a 4x4 matrix")
-        q0, q1 = int(qubits[0]), int(qubits[1])
+        q0, q1 = validate_qubit_indices(qubits, self.n_qubits)
         if q0 == q1:
             raise ValueError("two-site gate requires distinct qubits")
         a, b = (q0, q1) if q0 < q1 else (q1, q0)
         U = _reorder_two_qubit_gate(U, [q0, q1], [a, b])
         lca = self._lca(a, b)
-        cap = self.max_bond if max_bond is None else max_bond
-        return self._apply_two_site_gate_path(U, a, b, lca, cap, cutoff)
+        eff_max = self.max_bond if max_bond is None else max_bond
+        cap, cut = validate_bond_cutoff(eff_max, cutoff)
+        return self._apply_two_site_gate_path(U, a, b, lca, cap, cut)
 
     def apply_gate(
         self,
@@ -661,13 +688,22 @@ class TTN:
         max_bond: int | None = None,
         cutoff: float = 0.0,
     ) -> "TTN":
-        if isinstance(qubits, (int, np.integer)):
-            qubits = [int(qubits)]
-        qubits = [int(q) for q in qubits]
-        if len(qubits) == 1:
-            return self.apply_one_site_gate(U, qubits[0])
-        if len(qubits) == 2:
-            return self.apply_two_site_gate(U, qubits, max_bond=max_bond, cutoff=cutoff)
+        validate_bond_cutoff(max_bond, cutoff)
+        if isinstance(qubits, (int, np.integer, bool, np.bool_)):
+            qlist = [qubits]
+        else:
+            try:
+                qlist = list(qubits)
+            except TypeError as exc:
+                raise ValueError(
+                    f"qubits must be an int or a sequence of ints, got {qubits!r}"
+                ) from exc
+        if len(qlist) == 1:
+            return self.apply_one_site_gate(U, qlist[0])
+        if len(qlist) == 2:
+            return self.apply_two_site_gate(
+                U, qlist, max_bond=max_bond, cutoff=cutoff
+            )
         raise NotImplementedError("TTN.apply_gate supports 1- and 2-qubit gates")
 
     def apply_circuit(
@@ -678,12 +714,14 @@ class TTN:
         cutoff: float = 0.0,
         params: Mapping[str, Any] | None = None,
     ) -> "TTN":
+        eff_max = self.max_bond if max_bond is None else max_bond
+        cap, cut = validate_bond_cutoff(eff_max, cutoff)
         for name, qubits, U in iter_circuit_gates(circuit, params):
             if len(qubits) not in (1, 2):
                 raise NotImplementedError(
                     f"TTN gate application does not support {len(qubits)}-qubit gate {name!r}"
                 )
-            self.apply_gate(U, qubits, max_bond=max_bond, cutoff=cutoff)
+            self.apply_gate(U, qubits, max_bond=cap, cutoff=cut)
         return self
 
     # ------------------------------------------------------------------
@@ -697,24 +735,29 @@ class TTN:
         prune_tol: float = _PRUNE_TOL,
     ) -> "TTN":
         """Compress by re-decomposing the dense state (small/medium n)."""
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
+        tol = validate_prune_tol(prune_tol)
         if self.n_qubits > 20:
             raise ValueError(
                 "TTN.compress uses a dense re-decomposition and is limited to "
                 "n_qubits <= 20; use gate application with max_bond for larger trees"
             )
+        old_discarded = self.discarded_weight
+        old_events = self.truncation_events
         psi = self.to_statevector()
         new = TTN.from_statevector(
             psi,
             self.n_qubits,
-            max_bond=max_bond,
-            cutoff=cutoff,
-            prune_tol=prune_tol,
+            max_bond=cap,
+            cutoff=cut,
+            prune_tol=tol,
         )
         self.tensors = new.tensors
-        self.discarded_weight = new.discarded_weight
-        self.truncation_events = new.truncation_events
-        self.max_bond = max_bond
-        self.cutoff = float(cutoff)
+        self.discarded_weight = old_discarded + new.discarded_weight
+        self.truncation_events = old_events + new.truncation_events
+        self.max_bond = cap if cap is not None else self.max_bond
+        if cut > 0.0:
+            self.cutoff = cut
         return self
 
     def probabilities(self) -> np.ndarray:

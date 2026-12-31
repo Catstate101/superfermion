@@ -27,6 +27,8 @@ from ._common import (
     sample_counts_from_probabilities,
     svd_truncate,
     tensor_to_vec,
+    validate_bond_cutoff,
+    validate_qubit_indices,
     vec_to_tensor,
 )
 from .core import TensorNetwork
@@ -148,7 +150,11 @@ class PEPS:
         seed: int | None = None,
     ) -> "PEPS":
         Lx, Ly = int(Lx), int(Ly)
+        if Lx < 1 or Ly < 1:
+            raise ValueError("Lx and Ly must be >= 1")
         D = int(bond_dim)
+        if D < 1:
+            raise ValueError("bond_dim must be >= 1")
         rng = np.random.default_rng(seed)
         # assign internal bond dimensions
         hdim: Dict[Tuple[int, int], int] = {}
@@ -170,7 +176,14 @@ class PEPS:
                 z = rng.normal(size=shape) + 1j * rng.normal(size=shape)
                 z /= np.sqrt(np.prod(shape[:-1]))
                 tensors.append(z.astype(np.complex128))
-        return cls(tensors, Lx, Ly)
+        obj = cls(tensors, Lx, Ly)
+        # Normalise the random state so norm_squared() == 1 (consistent with
+        # TTN/MERA random states and PEPS.from_statevector normalisation).
+        vec = obj.to_statevector()
+        norm = float(np.linalg.norm(vec))
+        if norm > 0.0:
+            obj.tensors[0] = obj.tensors[0] / norm
+        return obj
 
     @classmethod
     def from_grid(cls, grid: Sequence[Sequence[np.ndarray]]) -> "PEPS":
@@ -477,7 +490,7 @@ class PEPS:
         U = np.asarray(U, dtype=np.complex128)
         if U.shape != (2, 2):
             raise ValueError("one-site gate must be a 2x2 matrix")
-        q = int(q)
+        q = validate_qubit_indices([q], self.n_qubits)[0]
         t = self.tensors[q]
         # new[..., o] = sum_p t[..., p] U[o, p]
         self.tensors[q] = np.tensordot(t, U.T, axes=([4], [0]))
@@ -496,9 +509,10 @@ class PEPS:
         U = np.asarray(U, dtype=np.complex128)
         if U.shape != (4, 4):
             raise ValueError("two-site gate must be a 4x4 matrix")
-        q0, q1 = int(qubits[0]), int(qubits[1])
+        q0, q1 = validate_qubit_indices(qubits, self.n_qubits)
         if q0 == q1:
             raise ValueError("two-site gate requires distinct qubits")
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
         a, b = (q0, q1) if q0 < q1 else (q1, q0)
         xa, ya = self._coords(a)
         xb, yb = self._coords(b)
@@ -532,7 +546,7 @@ class PEPS:
         Rb = int(np.prod(dims_b)) if dims_b else 1
         Mat = M.reshape(Ra, Rb)
         Us, S, Vh, dropped = svd_truncate(
-            Mat, max_bond=max_bond, cutoff=cutoff, prune_tol=_PRUNE_TOL
+            Mat, max_bond=cap, cutoff=cut, prune_tol=_PRUNE_TOL
         )
         d_new = Us.shape[1]
         dropped_val = float(dropped)
@@ -577,13 +591,22 @@ class PEPS:
         max_bond: int | None = None,
         cutoff: float = 0.0,
     ) -> "PEPS":
-        if isinstance(qubits, (int, np.integer)):
-            qubits = [int(qubits)]
-        qubits = [int(q) for q in qubits]
-        if len(qubits) == 1:
-            return self.apply_one_site_gate(U, qubits[0])
-        if len(qubits) == 2:
-            return self.apply_two_site_gate(U, qubits, max_bond=max_bond, cutoff=cutoff)
+        validate_bond_cutoff(max_bond, cutoff)
+        if isinstance(qubits, (int, np.integer, bool, np.bool_)):
+            qlist = [qubits]
+        else:
+            try:
+                qlist = list(qubits)
+            except TypeError as exc:
+                raise ValueError(
+                    f"qubits must be an int or a sequence of ints, got {qubits!r}"
+                ) from exc
+        if len(qlist) == 1:
+            return self.apply_one_site_gate(U, qlist[0])
+        if len(qlist) == 2:
+            return self.apply_two_site_gate(
+                U, qlist, max_bond=max_bond, cutoff=cutoff
+            )
         raise NotImplementedError("PEPS.apply_gate supports 1- and 2-qubit gates")
 
     def _grid_path(self, a: int, b: int) -> List[int]:
@@ -619,6 +642,7 @@ class PEPS:
         cutoff: float = 0.0,
         params: Mapping[str, Any] | None = None,
     ) -> "PEPS":
+        cap, cut = validate_bond_cutoff(max_bond, cutoff)
         for name, qubits, U in iter_circuit_gates(circuit, params):
             if len(qubits) == 1:
                 self.apply_one_site_gate(U, qubits[0])
@@ -627,36 +651,36 @@ class PEPS:
                 raise NotImplementedError(
                     f"PEPS gate application does not support {len(qubits)}-qubit gate {name!r}"
                 )
-            q0, q1 = int(qubits[0]), int(qubits[1])
+            q0, q1 = validate_qubit_indices(qubits, self.n_qubits)
             if q0 == q1:
-                continue
+                raise ValueError("two-site gate requires distinct qubits")
             a, b = (q0, q1) if q0 < q1 else (q1, q0)
             U_sorted = _reorder_two_qubit_gate(U, [q0, q1], [a, b])
             path = self._grid_path(a, b)
             if len(path) == 2:
                 self.apply_two_site_gate(
-                    U_sorted, [a, b], max_bond=max_bond, cutoff=cutoff
+                    U_sorted, [a, b], max_bond=cap, cutoff=cut
                 )
                 continue
             # Route logical qubit a along the shortest grid path next to b via
-            # adjacent SWAPs, apply the gate on the final edge, then undo the
-            # SWAP chain to restore site ordering.
+            # exact adjacent SWAPs (no truncation or counter updates), apply
+            # the gate on the final edge, then undo the SWAP chain.
             for i in range(len(path) - 2):
                 self.apply_two_site_gate(
                     _SWAP_LITTLE,
                     [path[i], path[i + 1]],
-                    max_bond=max_bond,
-                    cutoff=cutoff,
+                    max_bond=None,
+                    cutoff=0.0,
                 )
             self.apply_two_site_gate(
-                U_sorted, [path[-2], b], max_bond=max_bond, cutoff=cutoff
+                U_sorted, [path[-2], b], max_bond=cap, cutoff=cut
             )
             for i in range(len(path) - 3, -1, -1):
                 self.apply_two_site_gate(
                     _SWAP_LITTLE,
                     [path[i], path[i + 1]],
-                    max_bond=max_bond,
-                    cutoff=cutoff,
+                    max_bond=None,
+                    cutoff=0.0,
                 )
         return self
 

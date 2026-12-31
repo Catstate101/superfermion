@@ -1,8 +1,8 @@
 {
   "schema": "sf-tn-h2h-validation-v1",
   "protocol_version": "sf-tn-h2h-v1",
-  "manifest_sha256": "e0ecf7a50ebe972d3fa76bfa96ef5eed7d02187145380fcfb990852665d82362",
-  "validated_utc": "2026-12-24T21:37:42.482734+00:00",
+  "manifest_sha256": "15b5282e0868f587d96637f7c3b542c071f41f073203a88e0944093e2f69d606",
+  "validated_utc": "2026-12-30T03:34:38.843282+00:00",
   "ok": true,
   "inputs_verified": true,
   "manifest_hash_ok": true,
@@ -15,7 +15,7 @@
     "1": {
       "file": "results/session1.jsonl",
       "exists": true,
-      "sha256": "0cba12cbb0297e8c559cb6993a2beae99007f8a4e09971dd0929f1ca0c9e6498",
+      "sha256": "5ac6e83570a3d3220cf84ff033c0946615810d635e304fbefffe8934fc54d069",
       "n_records": 412,
       "n_cells": 134,
       "n_samples": 278,
@@ -31,7 +31,7 @@
     "2": {
       "file": "results/session2.jsonl",
       "exists": true,
-      "sha256": "0dcee51060c5edecafa67c0cffc3c57557ca51a312654f3a3816c64650290520",
+      "sha256": "4cb57f264953dd6d13f9c269a326501b276676c5e30a362a29045063352cc8ca",
       "n_records": 412,
       "n_cells": 134,
       "n_samples": 278,

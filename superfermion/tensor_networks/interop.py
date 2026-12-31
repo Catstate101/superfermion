@@ -75,6 +75,19 @@ def _normalize_ansatz(ansatz: str) -> str:
     return _ANSATZ_ALIASES[key]
 
 
+def _normalize_state_kind(kind: str | None) -> str | None:
+    if kind is None:
+        return None
+    key = str(kind).strip().lower().replace("-", "_")
+    if key in ("statevector", "sv", "vector", "pure"):
+        return "statevector"
+    if key in ("density_matrix", "dm"):
+        return "density_matrix"
+    raise ValueError(
+        f"unknown state kind {kind!r}; expected 'statevector' or 'density_matrix'"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Pure-Python state handle
 # ---------------------------------------------------------------------------
@@ -93,6 +106,12 @@ class PurePythonState:
         Number of qubits; inferred from the data when omitted.
     kind:
         ``"statevector"`` (default) or ``"density_matrix"``.
+    normalize:
+        When ``True`` (default), statevectors are divided by their norm and
+        density matrices by their trace.  When ``False``, the raw input
+        scaling is preserved (useful for internal conversions such as
+        :func:`to_sf_state` with ``normalize=False``); zero norms/traces are
+        still rejected.
     """
 
     def __init__(
@@ -100,6 +119,8 @@ class PurePythonState:
         data: Any,
         n_qubits: int | None = None,
         kind: str = "statevector",
+        *,
+        normalize: bool = True,
     ) -> None:
         kind = str(kind).strip().lower()
         if kind in ("dm", "density_matrix", "density-matrix"):
@@ -108,6 +129,7 @@ class PurePythonState:
             kind = "statevector"
         else:
             raise ValueError(f"unknown state kind {kind!r}")
+        self._normalize = bool(normalize)
 
         arr = np.asarray(data, dtype=np.complex128)
         if kind == "statevector":
@@ -126,7 +148,8 @@ class PurePythonState:
             nrm = float(np.linalg.norm(vec))
             if nrm <= 0:
                 raise ValueError("state vector has zero norm")
-            vec = vec / nrm
+            if normalize:
+                vec = vec / nrm
             self._kind = "statevector"
             self._vec: np.ndarray | None = np.ascontiguousarray(vec)
             self._rho: np.ndarray | None = None
@@ -162,7 +185,8 @@ class PurePythonState:
             tr = complex(np.trace(rho))
             if abs(tr) <= 1e-15:
                 raise ValueError("density matrix has zero trace")
-            rho = rho / tr
+            if normalize:
+                rho = rho / tr
             self._kind = "density_matrix"
             self._vec = None
             self._rho = np.ascontiguousarray(rho)
@@ -201,10 +225,18 @@ class PurePythonState:
 
     def copy(self) -> "PurePythonState":
         if self._kind == "statevector":
-            return PurePythonState(self.numpy(), self.n_qubits, kind="statevector")
+            return PurePythonState(
+                self.numpy(),
+                self.n_qubits,
+                kind="statevector",
+                normalize=self._normalize,
+            )
         assert self._rho is not None
         return PurePythonState(
-            self._rho.copy(), self.n_qubits, kind="density_matrix"
+            self._rho.copy(),
+            self.n_qubits,
+            kind="density_matrix",
+            normalize=self._normalize,
         )
 
     # -- probabilities / sampling -----------------------------------------
@@ -382,7 +414,9 @@ class PurePythonState:
                 1 << t, 1 << t, 1 << k, 1 << k
             )
             rho = np.einsum("aajk->jk", R)
-        return PurePythonState(rho, k, kind="density_matrix")
+        return PurePythonState(
+            rho, k, kind="density_matrix", normalize=self._normalize
+        )
 
     def mutual_info(
         self, wires_a: Sequence[int], wires_b: Sequence[int]
@@ -783,7 +817,9 @@ def _build_from_density_matrix(
     if abs(purity - 1.0) > 1e-6:
         raise ValueError(
             "density matrix is mixed (purity "
-            f"{purity:.6g}); only ansatz='mpo' can represent a mixed state"
+            f"{purity:.6g}); only ansatz='mpo' can represent a mixed state "
+            "(if this 2D square array is actually a statevector, pass "
+            "kind='statevector')"
         )
     herm = 0.5 * (r + r.conj().T)
     evals, evecs = np.linalg.eigh(herm)
@@ -830,6 +866,7 @@ def from_sf_state(
     grid_shape: Tuple[int, ...] | None = None,
     circuit: Any = None,
     params: Mapping[str, Any] | None = None,
+    kind: str | None = None,
 ) -> Any:
     """Convert a Superfermion state/result into a tensor-network ansatz.
 
@@ -838,13 +875,20 @@ def from_sf_state(
     an existing TN object (copied/converted).  Stabilizer states require
     ``circuit=`` because the Rust stabilizer handle has no dense amplitudes;
     they are converted by exact pure-Python simulation of the circuit.
+
+    NumPy input:
+        A square 2D array is interpreted as a density matrix by default; use
+        ``kind="statevector"`` to reinterpret it as a (reshaped) statevector
+        or ``kind="density_matrix"`` to force density-matrix handling.  All
+        other arrays are treated as statevectors.
     """
     ans = _normalize_ansatz(ansatz)
+    state_kind = _normalize_state_kind(kind)
 
     # Existing tensor-network objects -------------------------------------
     if isinstance(obj, MPO):
         if ans == "mpo":
-            return obj
+            return obj.copy()
         rho = obj.to_dense_matrix()
         return _build_from_density_matrix(
             rho, ans, bond_dim, cutoff, grid_shape
@@ -878,6 +922,12 @@ def from_sf_state(
 
     if isinstance(obj, np.ndarray):
         arr = np.asarray(obj, dtype=np.complex128)
+        if state_kind == "density_matrix":
+            return _build_from_density_matrix(
+                arr, ans, bond_dim, cutoff, grid_shape
+            )
+        if state_kind == "statevector":
+            return _build_from_vector(arr, ans, bond_dim, cutoff, grid_shape)
         if arr.ndim == 2 and arr.shape[0] == arr.shape[1]:
             return _build_from_density_matrix(
                 arr, ans, bond_dim, cutoff, grid_shape
@@ -1132,7 +1182,9 @@ def to_sf_state(
     ``MPO`` converts via its dense matrix (density matrix representation,
     trace-normalised by default).  Pure TNs convert via their state vector.
     ``path="rust"`` returns the native Rust ``sf.State``; ``path="python"``
-    returns :class:`PurePythonState`; ``path="auto"`` prefers Rust.
+    returns :class:`PurePythonState`; ``path="auto"`` prefers Rust.  When
+    ``normalize=False`` the raw norm/trace is preserved on the Python path
+    (and passed through unchanged on the Rust path).
     """
     path = str(path).strip().lower()
     if path not in ("auto", "rust", "python"):
@@ -1149,13 +1201,17 @@ def to_sf_state(
             if abs(tr) > 1e-12:
                 rho = rho / tr
         if path == "python":
-            return PurePythonState(rho, n, kind="density_matrix")
+            return PurePythonState(
+                rho, n, kind="density_matrix", normalize=normalize
+            )
         try:
             return _make_rust_state_dm(rho, n)
         except Exception:
             if path == "rust":
                 raise
-            return PurePythonState(rho, n, kind="density_matrix")
+            return PurePythonState(
+                rho, n, kind="density_matrix", normalize=normalize
+            )
 
     vec = np.asarray(tn.to_statevector(), dtype=np.complex128).reshape(-1)
     n = int(getattr(tn, "n_qubits", 0)) or _infer_n_from_size(vec.size)
@@ -1167,13 +1223,13 @@ def to_sf_state(
             raise ValueError("tensor network has zero norm")
         vec = vec / nrm
     if path == "python":
-        return PurePythonState(vec, n, kind="statevector")
+        return PurePythonState(vec, n, kind="statevector", normalize=normalize)
     try:
         return _make_rust_state_vector(vec, n)
     except Exception:
         if path == "rust":
             raise
-        return PurePythonState(vec, n, kind="statevector")
+        return PurePythonState(vec, n, kind="statevector", normalize=normalize)
 
 
 # ---------------------------------------------------------------------------
@@ -1450,6 +1506,22 @@ def _probability_dict(probs: np.ndarray, n: int) -> Dict[str, float]:
     return LazyDict(_build)
 
 
+def _metadata_param_values(params: Mapping[str, Any] | None) -> Dict[str, Any]:
+    """Serialise parameter bindings, preserving significant complex values."""
+    out: Dict[str, Any] = {}
+    for k, v in dict(params or {}).items():
+        try:
+            c = complex(v)
+        except (TypeError, ValueError):
+            out[str(k)] = v
+            continue
+        if abs(c.imag) <= 1e-12 * max(1.0, abs(c.real)):
+            out[str(k)] = float(c.real)
+        else:
+            out[str(k)] = c
+    return out
+
+
 def simulate_tn(
     circuit: Any,
     ansatz: str = "mps",
@@ -1531,7 +1603,12 @@ def simulate_tn(
         if path == "python":
             counts = state.sample(n_shots, seed)
         else:
-            counts = state.sample(n_shots, 42 if seed is None else int(seed))
+            rust_seed = (
+                int(np.random.default_rng().integers(0, 2**31 - 1))
+                if seed is None
+                else int(seed)
+            )
+            counts = state.sample(n_shots, rust_seed)
 
     grid: Tuple[int, ...] | None = None
     if ans == "peps":
@@ -1560,9 +1637,7 @@ def simulate_tn(
         "truncation_events": int(getattr(tn, "truncation_events", 0) or 0),
         "n_qubits": n,
         "grid_shape": grid,
-        "parameter_values": {
-            str(k): float(np.real(v)) for k, v in dict(params or {}).items()
-        },
+        "parameter_values": _metadata_param_values(params),
         "state_method": getattr(state, "method", None),
     }
 

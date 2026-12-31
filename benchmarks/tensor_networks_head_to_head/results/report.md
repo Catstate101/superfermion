@@ -1,8 +1,8 @@
-# Superfermion 0.1.31 Head-to-Head Tensor-Network Benchmark Report
+# Superfermion 0.1.32 Head-to-Head Tensor-Network Benchmark Report
 
-- Generated (UTC): `2026-12-24T21:37:42.496538+00:00`
-- Protocol: `sf-tn-h2h-v1` · Manifest SHA-256: `e0ecf7a50ebe972d3fa76bfa96ef5eed7d02187145380fcfb990852665d82362`
-- Superfermion version: `0.1.31` · Python: `D:\sf_bench_venv\Scripts\python.exe` · Julia: `D:\sf_bench_venv\julia_env\pyjuliapkg\install\bin\julia.exe`
+- Generated (UTC): `2026-12-30T03:34:38.866490+00:00`
+- Protocol: `sf-tn-h2h-v1` · Manifest SHA-256: `15b5282e0868f587d96637f7c3b542c071f41f073203a88e0944093e2f69d606`
+- Superfermion version: `0.1.32` · Python: `D:\sf_bench_venv\Scripts\python.exe` · Julia: `D:\sf_bench_venv\julia_env\pyjuliapkg\install\bin\julia.exe`
 - Raw data: `results/session1.jsonl`, `results/session2.jsonl` · Validation: `results/validation_report.json` (ok=True, problems=0, warnings=2) · Scorecard: `results/scorecard.json`
 
 ## Verdict summary
@@ -10,8 +10,8 @@
 | Verdict | Rows |
 |---|---:|
 | WIN | 37 |
-| LOSS | 0 |
-| TIE | 9 |
+| LOSS | 3 |
+| TIE | 6 |
 | UNKNOWN | 4 |
 | **Total** | **50** |
 
@@ -19,23 +19,23 @@ By row kind:
 
 | Kind | WIN | LOSS | TIE | UNKNOWN | Rows |
 |---|---:|---:|---:|---:|---:|
-| performance | 32 | 0 | 6 | 1 | 39 |
-| accuracy_sweep | 5 | 0 | 3 | 0 | 8 |
+| performance | 32 | 1 | 5 | 1 | 39 |
+| accuracy_sweep | 5 | 2 | 1 | 0 | 8 |
 | solo | 0 | 0 | 0 | 3 | 3 |
 
 By family:
 
 | Family | WIN | LOSS | TIE | UNKNOWN | Rows |
 |---|---:|---:|---:|---:|---:|
-| mps | 8 | 0 | 6 | 0 | 14 |
-| mpo | 5 | 0 | 2 | 0 | 7 |
+| mps | 9 | 3 | 2 | 0 | 14 |
+| mpo | 4 | 0 | 3 | 0 | 7 |
 | ttn | 3 | 0 | 1 | 1 | 5 |
 | peps2d | 10 | 0 | 0 | 0 | 10 |
 | peps3d | 1 | 0 | 0 | 3 | 4 |
 | mera | 6 | 0 | 0 | 0 | 6 |
 | mcm | 4 | 0 | 0 | 0 | 4 |
 
-Peer comparisons (84 total): WIN=74, LOSS=0, TIE=9, UNKNOWN=1
+Peer comparisons (84 total): WIN=74, LOSS=3, TIE=6, UNKNOWN=1
 
 `WIN` means pooled paired-block median speedup (peer_time / focus_time) ≥ 1.25 with each-session median ≥ 1.0, correctness passed in both sessions, and focus/peer peak RSS ratio ≤ 2.0. `LOSS` means pooled speedup ≤ 0.8. `TIE` means within ±25% or mixed session signs. `UNKNOWN` covers solo rows, rows where the focus or a peer was not ok in both sessions, memory-blocked wins, and incomplete comparisons. Errors/timeouts/not-offered are never timed wins.
 
@@ -57,56 +57,56 @@ Peer comparisons (84 total): WIN=74, LOSS=0, TIE=9, UNKNOWN=1
 
 | Row | Family | Lane | Kind | Focus | Verdict | Peer comparisons: pooled speedup× (verdict) |
 |---|---|---|---|---|---|---|
-| `mps_brick4_n200` | mps | native | performance | `sf_core` | **WIN** | `aer` 9.76× (WIN); `quimb` 139.27× (WIN); `tenpy` 662.42× (WIN); `itensor` 133.57× (WIN) |
-| `mps_brick12_n200` | mps | native | performance | `sf_core` | **TIE** | `aer` 0.85× (TIE); `itensor` 4.28× (WIN) |
-| `mps_brick4_n1000` | mps | native | performance | `sf_core` | **WIN** | `aer` 8.81× (WIN) |
-| `mps_qft_n50` | mps | native | performance | `sf_core` | **WIN** | `aer` 13.17× (WIN) |
-| `mps_qft_n100` | mps | native | performance | `sf_core` | **WIN** | `aer` 12.36× (WIN) |
-| `mps_qft_n200` | mps | native | performance | `sf_core` | **WIN** | `aer` 12.91× (WIN) |
-| `mps_additive_brick4_n120` | mps | native_additive | performance | `sf_additive` | **WIN** | `quimb` 11.56× (WIN) |
-| `mps_bond_tvd_n16_chi2` | mps | native_bond_sweep | accuracy_sweep | `sf_core` | **WIN** | `sf_additive` 2.34× (WIN); `aer` 13.32× (WIN); `quimb` 7.05× (WIN); `tenpy` 45.10× (WIN); `itensor` 8.21× (WIN) |
-| `mps_bond_tvd_n16_chi4` | mps | native_bond_sweep | performance | `sf_core` | **TIE** | `sf_additive` 1.25× (TIE); `aer` 9.61× (WIN); `quimb` 5.38× (WIN); `tenpy` 32.38× (WIN); `itensor` 6.68× (WIN) |
-| `mps_bond_tvd_n16_chi8` | mps | native_bond_sweep | performance | `sf_core` | **TIE** | `sf_additive` 1.18× (TIE); `aer` 8.78× (WIN); `quimb` 4.91× (WIN); `tenpy` 30.34× (WIN); `itensor` 4.44× (WIN) |
-| `mps_bond_exp_n200_chi8` | mps | native_bond_sweep | accuracy_sweep | `sf_core` | **WIN** | `aer` 1.58× (WIN); `itensor` 20.40× (WIN) |
-| `mps_bond_exp_n200_chi16` | mps | native_bond_sweep | accuracy_sweep | `sf_core` | **TIE** | `aer` 1.04× (TIE); `itensor` 7.84× (WIN) |
-| `mps_bond_exp_n200_chi32` | mps | native_bond_sweep | accuracy_sweep | `sf_core` | **TIE** | `aer` 0.84× (TIE); `itensor` 4.32× (WIN) |
-| `mps_bond_exp_n200_chi64` | mps | native_bond_sweep | accuracy_sweep | `sf_core` | **TIE** | `aer` 0.87× (TIE); `itensor` 4.33× (WIN) |
-| `mpo_heis_build_n64` | mpo | specialized | performance | `sf_additive` | **WIN** | `quimb` 2.24× (WIN); `tenpy` 278.96× (WIN) |
-| `mpo_heis_expect_n64` | mpo | specialized | performance | `sf_additive` | **WIN** | `quimb` 6.56× (WIN); `tenpy` 25.28× (WIN) |
-| `mpo_heis_apply_n32` | mpo | specialized | performance | `sf_additive` | **WIN** | `quimb` 2.74× (WIN); `tenpy` 23.92× (WIN) |
-| `mpo_generic_heis_build_n32` | mpo | generic_builder | performance | `sf_additive` | **TIE** | `quimb` 165.12× (WIN); `itensor` 1.12× (TIE) |
-| `mpo_generic_heis_expect_n32` | mpo | generic_builder | performance | `sf_additive` | **WIN** | `quimb` 22.34× (WIN); `itensor` 1.72× (WIN) |
-| `mpo_generic_heis_apply_n24` | mpo | generic_builder | performance | `sf_additive` | **TIE** | `quimb` 4.77× (WIN); `itensor` 1.19× (TIE) |
-| `mpo_generic_tfim_build_n32` | mpo | generic_builder | performance | `sf_additive` | **WIN** | `quimb` 139.84× (WIN); `itensor` 1.36× (WIN) |
-| `ttn_gate_brick4_n16` | ttn | native | performance | `sf_additive` | **WIN** | `itensor_ttn` 3.19× (WIN) |
+| `mps_brick4_n200` | mps | native | performance | `sf_core` | **WIN** | `aer` 8.61× (WIN); `quimb` 116.38× (WIN); `tenpy` 666.64× (WIN); `itensor` 124.72× (WIN) |
+| `mps_brick12_n200` | mps | native | performance | `sf_core` | **LOSS** | `aer` 0.79× (LOSS); `itensor` 4.28× (WIN) |
+| `mps_brick4_n1000` | mps | native | performance | `sf_core` | **WIN** | `aer` 8.19× (WIN) |
+| `mps_qft_n50` | mps | native | performance | `sf_core` | **WIN** | `aer` 13.74× (WIN) |
+| `mps_qft_n100` | mps | native | performance | `sf_core` | **WIN** | `aer` 12.86× (WIN) |
+| `mps_qft_n200` | mps | native | performance | `sf_core` | **WIN** | `aer` 12.77× (WIN) |
+| `mps_additive_brick4_n120` | mps | native_additive | performance | `sf_additive` | **WIN** | `quimb` 10.39× (WIN) |
+| `mps_bond_tvd_n16_chi2` | mps | native_bond_sweep | accuracy_sweep | `sf_core` | **WIN** | `sf_additive` 1.75× (WIN); `aer` 11.25× (WIN); `quimb` 6.14× (WIN); `tenpy` 36.83× (WIN); `itensor` 6.17× (WIN) |
+| `mps_bond_tvd_n16_chi4` | mps | native_bond_sweep | performance | `sf_core` | **WIN** | `sf_additive` 1.46× (WIN); `aer` 9.70× (WIN); `quimb` 5.44× (WIN); `tenpy` 31.96× (WIN); `itensor` 4.95× (WIN) |
+| `mps_bond_tvd_n16_chi8` | mps | native_bond_sweep | performance | `sf_core` | **TIE** | `sf_additive` 1.18× (TIE); `aer` 9.97× (WIN); `quimb` 5.60× (WIN); `tenpy` 30.25× (WIN); `itensor` 5.44× (WIN) |
+| `mps_bond_exp_n200_chi8` | mps | native_bond_sweep | accuracy_sweep | `sf_core` | **WIN** | `aer` 1.55× (WIN); `itensor` 18.88× (WIN) |
+| `mps_bond_exp_n200_chi16` | mps | native_bond_sweep | accuracy_sweep | `sf_core` | **TIE** | `aer` 1.02× (TIE); `itensor` 7.30× (WIN) |
+| `mps_bond_exp_n200_chi32` | mps | native_bond_sweep | accuracy_sweep | `sf_core` | **LOSS** | `aer` 0.75× (LOSS); `itensor` 3.55× (WIN) |
+| `mps_bond_exp_n200_chi64` | mps | native_bond_sweep | accuracy_sweep | `sf_core` | **LOSS** | `aer` 0.80× (LOSS); `itensor` 3.88× (WIN) |
+| `mpo_heis_build_n64` | mpo | specialized | performance | `sf_additive` | **WIN** | `quimb` 1.91× (WIN); `tenpy` 273.93× (WIN) |
+| `mpo_heis_expect_n64` | mpo | specialized | performance | `sf_additive` | **WIN** | `quimb` 9.89× (WIN); `tenpy` 38.96× (WIN) |
+| `mpo_heis_apply_n32` | mpo | specialized | performance | `sf_additive` | **WIN** | `quimb` 2.83× (WIN); `tenpy` 24.98× (WIN) |
+| `mpo_generic_heis_build_n32` | mpo | generic_builder | performance | `sf_additive` | **TIE** | `quimb` 175.52× (WIN); `itensor` 1.13× (TIE) |
+| `mpo_generic_heis_expect_n32` | mpo | generic_builder | performance | `sf_additive` | **TIE** | `quimb` 14.30× (WIN); `itensor` 1.09× (TIE) |
+| `mpo_generic_heis_apply_n24` | mpo | generic_builder | performance | `sf_additive` | **WIN** | `quimb` 4.69× (WIN); `itensor` 1.47× (WIN) |
+| `mpo_generic_tfim_build_n32` | mpo | generic_builder | performance | `sf_additive` | **TIE** | `quimb` 126.11× (WIN); `itensor` 0.88× (TIE) |
+| `ttn_gate_brick4_n16` | ttn | native | performance | `sf_additive` | **WIN** | `itensor_ttn` 3.14× (WIN) |
 | `ttn_from_dense_brick4_n16` | ttn | native | performance | `sf_additive` | **UNKNOWN** | `itensor_ttn` —× (UNKNOWN) |
-| `ttn_contract_n16` | ttn | native | performance | `sf_additive` | **WIN** | `itensor_ttn` 2.82× (WIN) |
-| `ttn_expect_z0_n16` | ttn | native | performance | `sf_additive` | **TIE** | `itensor_ttn` 1.04× (TIE) |
-| `generic_ttn_contract_n12` | ttn | generic_contraction | performance | `sf_generic` | **WIN** | `quimb_generic` 2.77× (WIN); `tensornetwork` 4.38× (WIN) |
-| `peps2d_grid_norm_3x3` | peps2d | native | performance | `sf_additive` | **WIN** | `quimb` 2.17× (WIN) |
-| `peps2d_grid_expect_z_3x3` | peps2d | native | performance | `sf_additive` | **WIN** | `quimb` 16.44× (WIN) |
-| `peps2d_grid_norm_4x4` | peps2d | native | performance | `sf_additive` | **WIN** | `quimb` 3.30× (WIN) |
-| `peps2d_grid_expect_z_4x4` | peps2d | native | performance | `sf_additive` | **WIN** | `quimb` 5.14× (WIN) |
-| `peps2d_circuit_2x2_l4` | peps2d | native | performance | `sf_additive` | **WIN** | `quimb` 1.82× (WIN) |
-| `peps2d_circuit_3x3_l4_chi2` | peps2d | native_bond_sweep | accuracy_sweep | `sf_additive` | **WIN** | `quimb` 3.08× (WIN) |
-| `peps2d_circuit_3x3_l4_chi4` | peps2d | native_bond_sweep | accuracy_sweep | `sf_additive` | **WIN** | `quimb` 2.92× (WIN) |
-| `peps2d_circuit_3x3_l4_chi8` | peps2d | native_bond_sweep | performance | `sf_additive` | **WIN** | `quimb` 2.65× (WIN) |
-| `peps2d_circuit_4x4_l3_chi8` | peps2d | native_bond_sweep | accuracy_sweep | `sf_additive` | **WIN** | `quimb` 2.73× (WIN) |
-| `generic_peps_contract_3x3` | peps2d | generic_contraction | performance | `sf_generic` | **WIN** | `quimb_generic` 1.65× (WIN); `tensornetwork` 4.94× (WIN) |
+| `ttn_contract_n16` | ttn | native | performance | `sf_additive` | **WIN** | `itensor_ttn` 2.17× (WIN) |
+| `ttn_expect_z0_n16` | ttn | native | performance | `sf_additive` | **TIE** | `itensor_ttn` 0.93× (TIE) |
+| `generic_ttn_contract_n12` | ttn | generic_contraction | performance | `sf_generic` | **WIN** | `quimb_generic` 1.86× (WIN); `tensornetwork` 4.27× (WIN) |
+| `peps2d_grid_norm_3x3` | peps2d | native | performance | `sf_additive` | **WIN** | `quimb` 2.03× (WIN) |
+| `peps2d_grid_expect_z_3x3` | peps2d | native | performance | `sf_additive` | **WIN** | `quimb` 21.39× (WIN) |
+| `peps2d_grid_norm_4x4` | peps2d | native | performance | `sf_additive` | **WIN** | `quimb` 2.85× (WIN) |
+| `peps2d_grid_expect_z_4x4` | peps2d | native | performance | `sf_additive` | **WIN** | `quimb` 4.08× (WIN) |
+| `peps2d_circuit_2x2_l4` | peps2d | native | performance | `sf_additive` | **WIN** | `quimb` 2.10× (WIN) |
+| `peps2d_circuit_3x3_l4_chi2` | peps2d | native_bond_sweep | accuracy_sweep | `sf_additive` | **WIN** | `quimb` 3.61× (WIN) |
+| `peps2d_circuit_3x3_l4_chi4` | peps2d | native_bond_sweep | accuracy_sweep | `sf_additive` | **WIN** | `quimb` 3.02× (WIN) |
+| `peps2d_circuit_3x3_l4_chi8` | peps2d | native_bond_sweep | performance | `sf_additive` | **WIN** | `quimb` 3.06× (WIN) |
+| `peps2d_circuit_4x4_l3_chi8` | peps2d | native_bond_sweep | accuracy_sweep | `sf_additive` | **WIN** | `quimb` 2.99× (WIN) |
+| `generic_peps_contract_3x3` | peps2d | generic_contraction | performance | `sf_generic` | **WIN** | `quimb_generic` 2.19× (WIN); `tensornetwork` 4.26× (WIN) |
 | `peps3d_random_norm_2x2x2` | peps3d | solo | solo | `sf_additive` | **UNKNOWN** | solo (no peer engine) |
 | `peps3d_random_dense_2x2x2` | peps3d | solo | solo | `sf_additive` | **UNKNOWN** | solo (no peer engine) |
 | `peps3d_random_expect_z0_2x2x2` | peps3d | solo | solo | `sf_additive` | **UNKNOWN** | solo (no peer engine) |
-| `generic_peps3d_contract_2x2x2` | peps3d | generic_contraction | performance | `sf_generic` | **WIN** | `quimb_generic` 2.07× (WIN); `tensornetwork` 9.62× (WIN) |
-| `mera_build_n8_d2` | mera | native | performance | `sf_additive` | **WIN** | `quimb` 2.89× (WIN) |
-| `mera_norm_n8_d2` | mera | native | performance | `sf_additive` | **WIN** | `quimb` 28.47× (WIN) |
-| `mera_expect_z0_n8_d2` | mera | native | performance | `sf_additive` | **WIN** | `quimb` 20.65× (WIN) |
-| `mera_dense_n16_d2` | mera | native | performance | `sf_additive` | **WIN** | `quimb` 1.67× (WIN) |
-| `mera_expect_z0_n16_d2` | mera | native | performance | `sf_additive` | **WIN** | `quimb` 1.98× (WIN) |
-| `generic_mera_contract_n8` | mera | generic_contraction | performance | `sf_generic` | **WIN** | `quimb_generic` 2.09× (WIN); `tensornetwork` 5.09× (WIN) |
-| `mcm_teleport_m4` | mcm | native_mcm | performance | `sf_core` | **WIN** | `aer` 68.04× (WIN); `pennylane` 216.83× (WIN); `cirq` 108.44× (WIN) |
-| `mcm_repcode_d3` | mcm | native_mcm | performance | `sf_core` | **WIN** | `aer` 55.04× (WIN); `pennylane` 197.68× (WIN); `cirq` 114.25× (WIN) |
-| `mcm_mbqc_n17` | mcm | native_mcm | performance | `sf_core` | **WIN** | `aer` 52.62× (WIN); `pennylane` 107.64× (WIN); `cirq` 5.33× (WIN) |
-| `mcm_teleport_mps_n120_m40` | mcm | native_mcm_mps | performance | `sf_core` | **WIN** | `aer` 4.96× (WIN) |
+| `generic_peps3d_contract_2x2x2` | peps3d | generic_contraction | performance | `sf_generic` | **WIN** | `quimb_generic` 1.89× (WIN); `tensornetwork` 9.69× (WIN) |
+| `mera_build_n8_d2` | mera | native | performance | `sf_additive` | **WIN** | `quimb` 3.28× (WIN) |
+| `mera_norm_n8_d2` | mera | native | performance | `sf_additive` | **WIN** | `quimb` 18.84× (WIN) |
+| `mera_expect_z0_n8_d2` | mera | native | performance | `sf_additive` | **WIN** | `quimb` 20.30× (WIN) |
+| `mera_dense_n16_d2` | mera | native | performance | `sf_additive` | **WIN** | `quimb` 1.62× (WIN) |
+| `mera_expect_z0_n16_d2` | mera | native | performance | `sf_additive` | **WIN** | `quimb` 2.12× (WIN) |
+| `generic_mera_contract_n8` | mera | generic_contraction | performance | `sf_generic` | **WIN** | `quimb_generic` 1.87× (WIN); `tensornetwork` 4.75× (WIN) |
+| `mcm_teleport_m4` | mcm | native_mcm | performance | `sf_core` | **WIN** | `aer` 68.38× (WIN); `pennylane` 242.46× (WIN); `cirq` 122.88× (WIN) |
+| `mcm_repcode_d3` | mcm | native_mcm | performance | `sf_core` | **WIN** | `aer` 57.87× (WIN); `pennylane` 198.81× (WIN); `cirq` 136.49× (WIN) |
+| `mcm_mbqc_n17` | mcm | native_mcm | performance | `sf_core` | **WIN** | `aer` 56.15× (WIN); `pennylane` 118.12× (WIN); `cirq` 5.93× (WIN) |
+| `mcm_teleport_mps_n120_m40` | mcm | native_mcm_mps | performance | `sf_core` | **WIN** | `aer` 4.63× (WIN) |
 
 Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superfermion is faster).
 
@@ -120,31 +120,31 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 4.626 | 4.631 | 4.626 | 44.5 | PASS |  | — (focus) | WIN |
-| `aer` | no | ok | ok | 50.090 | 39.433 | 44.606 | 76.1 | PASS |  | 9.76× (10.95 / 8.66) | WIN |
-| `quimb` | no | ok | ok | 768.073 | 552.203 | 648.977 | 159.4 | PASS |  | 139.27× (168.19 / 120.69) | WIN |
-| `tenpy` | no | ok | ok | 3350.207 | 3026.981 | 3026.981 | 114.7 | PASS |  | 662.42× (749.86 / 662.42) | WIN |
-| `itensor` | no | ok | ok | 619.981 | 609.500 | 609.500 | 1065.6 | PASS |  | 133.57× (137.93 / 133.57) | WIN |
+| `sf_core` | yes | ok | ok | 4.077 | 3.658 | 3.754 | 43.6 | PASS |  | — (focus) | WIN |
+| `aer` | no | ok | ok | 34.551 | 31.315 | 32.984 | 74.8 | PASS |  | 8.61× (8.61 / 8.61) | WIN |
+| `quimb` | no | ok | ok | 448.446 | 424.385 | 437.285 | 158.8 | PASS |  | 116.38× (111.59 / 116.64) | WIN |
+| `tenpy` | no | ok | ok | 2530.070 | 2462.324 | 2494.840 | 114.2 | PASS |  | 666.64× (628.74 / 675.97) | WIN |
+| `itensor` | no | ok | ok | 475.578 | 467.861 | 468.288 | 1054.5 | PASS |  | 124.72× (117.95 / 128.45) | WIN |
 
-- vs `aer`: **WIN** — pooled speedup 9.758 >= 1.25, session medians 10.950/8.656 >= 1.0, focus/peer peak RSS ratio 0.585 <= 2.0; block speedups S1 ['9.66', '12.24'] / S2 ['9.85', '7.46']; focus/peer peak RSS median = 0.59×
-- vs `quimb`: **WIN** — pooled speedup 139.269 >= 1.25, session medians 168.186/120.687 >= 1.0, focus/peer peak RSS ratio 0.279 <= 2.0; block speedups S1 ['145.53', '190.84'] / S2 ['133.01', '108.36']; focus/peer peak RSS median = 0.28×
-- vs `tenpy`: **WIN** — pooled speedup 662.421 >= 1.25, session medians 749.859/662.421 >= 1.0, focus/peer peak RSS ratio 0.388 <= 2.0; block speedups S1 ['479.72', '1020.00'] / S2 ['737.27', '587.57']; focus/peer peak RSS median = 0.39×
-- vs `itensor`: **WIN** — pooled speedup 133.566 >= 1.25, session medians 137.925/133.566 >= 1.0, focus/peer peak RSS ratio 0.042 <= 2.0; block speedups S1 ['96.80', '179.05'] / S2 ['150.20', '116.93']; focus/peer peak RSS median = 0.04×
+- vs `aer`: **WIN** — pooled speedup 8.612 >= 1.25, session medians 8.607/8.612 >= 1.0, focus/peer peak RSS ratio 0.583 <= 2.0; block speedups S1 ['7.44', '9.78'] / S2 ['7.82', '9.41']; focus/peer peak RSS median = 0.58×
+- vs `quimb`: **WIN** — pooled speedup 116.378 >= 1.25, session medians 111.589/116.635 >= 1.0, focus/peer peak RSS ratio 0.275 <= 2.0; block speedups S1 ['97.55', '125.63'] / S2 ['107.12', '126.15']; focus/peer peak RSS median = 0.27×
+- vs `tenpy`: **WIN** — pooled speedup 666.643 >= 1.25, session medians 628.737/675.968 >= 1.0, focus/peer peak RSS ratio 0.382 <= 2.0; block speedups S1 ['556.86', '700.61'] / S2 ['632.67', '719.26']; focus/peer peak RSS median = 0.38×
+- vs `itensor`: **WIN** — pooled speedup 124.717 >= 1.25, session medians 117.952/128.453 >= 1.0, focus/peer peak RSS ratio 0.041 <= 2.0; block speedups S1 ['106.49', '129.42'] / S2 ['120.01', '136.89']; focus/peer peak RSS median = 0.04×
 
 ### `mps_brick12_n200` — MPS brick12 stress circuit <Z0 Zlast>, n=200, bond 64
 
-- **Verdict: TIE** — within +/-25% of parity (or mixed session signs) vs aer
+- **Verdict: LOSS** — loses to aer by the pooled speedup rule
 - Focus engine: `sf_core` · Family: `mps` · Op: `mps_circuit_expectation` · Lane: `native` · Kind: `performance` · Engines: `sf_core`, `aer`, `itensor`
 - Timed scope / notes: quimb and tenpy not measured here (preliminary probes exceeded session budget); documented as not measured.
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 610.726 | 674.050 | 671.037 | 73.6 | PASS |  | — (focus) | TIE |
-| `aer` | no | ok | ok | 442.099 | 598.301 | 520.128 | 89.0 | PASS |  | 0.85× (0.74 / 0.89) | TIE |
-| `itensor` | no | ok | ok | 3251.219 | 2880.467 | 2880.467 | 1279.9 | PASS |  | 4.28× (5.57 / 4.28) | WIN |
+| `sf_core` | yes | ok | ok | 555.723 | 564.073 | 560.258 | 72.9 | PASS |  | — (focus) | LOSS |
+| `aer` | no | ok | ok | 442.754 | 447.809 | 445.896 | 88.7 | PASS |  | 0.79× (0.80 / 0.79) | LOSS |
+| `itensor` | no | ok | ok | 2268.061 | 2496.330 | 2413.232 | 1237.5 | PASS |  | 4.28× (4.08 / 4.43) | WIN |
 
-- vs `aer`: **TIE** — pooled paired-block median speedup 0.855 within +/-25% of parity (0.8..1.25); block speedups S1 ['0.84', '0.64'] / S2 ['0.90', '0.87']; focus/peer peak RSS median = 0.83×
-- vs `itensor`: **WIN** — pooled speedup 4.279 >= 1.25, session medians 5.571/4.279 >= 1.0, focus/peer peak RSS ratio 0.058 <= 2.0; block speedups S1 ['7.56', '3.58'] / S2 ['4.50', '4.06']; focus/peer peak RSS median = 0.06×
+- vs `aer`: **LOSS** — pooled paired-block median speedup 0.794 <= 0.8 (focus >=25% slower); block speedups S1 ['0.79', '0.81'] / S2 ['0.79', '0.80']; focus/peer peak RSS median = 0.82×
+- vs `itensor`: **WIN** — pooled speedup 4.282 >= 1.25, session medians 4.079/4.427 >= 1.0, focus/peer peak RSS ratio 0.059 <= 2.0; block speedups S1 ['4.37', '3.79'] / S2 ['4.19', '4.66']; focus/peer peak RSS median = 0.06×
 
 ### `mps_brick4_n1000` — MPS brick4 width ladder <Z0 Zlast>, n=1000, bond 64
 
@@ -153,10 +153,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 17.000 | 21.447 | 19.255 | 51.5 | PASS |  | — (focus) | WIN |
-| `aer` | no | ok | ok | 145.306 | 192.287 | 168.733 | 89.1 | PASS |  | 8.81× (8.55 / 8.97) | WIN |
+| `sf_core` | yes | ok | ok | 18.832 | 18.008 | 18.472 | 49.7 | PASS |  | — (focus) | WIN |
+| `aer` | no | ok | ok | 149.877 | 150.873 | 149.877 | 88.2 | PASS |  | 8.19× (7.96 / 8.37) | WIN |
 
-- vs `aer`: **WIN** — pooled speedup 8.809 >= 1.25, session medians 8.549/8.966 >= 1.0, focus/peer peak RSS ratio 0.579 <= 2.0; block speedups S1 ['8.67', '8.43'] / S2 ['8.98', '8.95']; focus/peer peak RSS median = 0.58×
+- vs `aer`: **WIN** — pooled speedup 8.195 >= 1.25, session medians 7.963/8.375 >= 1.0, focus/peer peak RSS ratio 0.564 <= 2.0; block speedups S1 ['7.81', '8.12'] / S2 ['8.48', '8.27']; focus/peer peak RSS median = 0.56×
 
 ### `mps_qft_n50` — MPS QFT <Z0>, <Z0 Zlast>, n=50, bond 64
 
@@ -167,10 +167,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 6.491 | 10.243 | 8.000 | 44.3 | PASS | PASS | — (focus) | WIN |
-| `aer` | no | ok | ok | 91.411 | 113.307 | 103.174 | 76.5 | PASS | PASS | 13.17× (14.09 / 11.17) | WIN |
+| `sf_core` | yes | ok | ok | 6.775 | 6.758 | 6.767 | 43.6 | PASS | PASS | — (focus) | WIN |
+| `aer` | no | ok | ok | 93.829 | 91.599 | 93.522 | 75.6 | PASS | PASS | 13.74× (13.85 / 13.55) | WIN |
 
-- vs `aer`: **WIN** — pooled speedup 13.167 >= 1.25, session medians 14.085/11.169 >= 1.0, focus/peer peak RSS ratio 0.580 <= 2.0; block speedups S1 ['14.02', '14.15'] / S2 ['10.02', '12.32']; focus/peer peak RSS median = 0.58×
+- vs `aer`: **WIN** — pooled speedup 13.739 >= 1.25, session medians 13.850/13.552 >= 1.0, focus/peer peak RSS ratio 0.576 <= 2.0; block speedups S1 ['13.65', '14.05'] / S2 ['13.83', '13.28']; focus/peer peak RSS median = 0.58×
 
 ### `mps_qft_n100` — MPS QFT <Z0>, <Z0 Zlast>, n=100, bond 64
 
@@ -181,10 +181,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 33.124 | 34.785 | 34.554 | 49.2 | PASS | PASS | — (focus) | WIN |
-| `aer` | no | ok | ok | 378.095 | 461.348 | 425.454 | 85.6 | PASS | PASS | 12.36× (11.42 / 13.26) | WIN |
+| `sf_core` | yes | ok | ok | 28.844 | 29.257 | 29.048 | 48.8 | PASS | PASS | — (focus) | WIN |
+| `aer` | no | ok | ok | 371.365 | 373.203 | 373.090 | 84.8 | PASS | PASS | 12.86× (12.88 / 12.76) | WIN |
 
-- vs `aer`: **WIN** — pooled speedup 12.361 >= 1.25, session medians 11.421/13.263 >= 1.0, focus/peer peak RSS ratio 0.575 <= 2.0; block speedups S1 ['11.27', '11.57'] / S2 ['13.15', '13.37']; focus/peer peak RSS median = 0.58×
+- vs `aer`: **WIN** — pooled speedup 12.863 >= 1.25, session medians 12.875/12.758 >= 1.0, focus/peer peak RSS ratio 0.575 <= 2.0; block speedups S1 ['12.94', '12.81'] / S2 ['12.60', '12.92']; focus/peer peak RSS median = 0.57×
 
 ### `mps_qft_n200` — MPS QFT <Z0>, <Z0 Zlast>, n=200, bond 64
 
@@ -195,10 +195,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 185.123 | 143.482 | 143.482 | 70.9 | PASS | PASS | — (focus) | WIN |
-| `aer` | no | ok | ok | 2249.745 | 1906.789 | 1906.789 | 123.0 | PASS | PASS | 12.91× (12.41 / 13.31) | WIN |
+| `sf_core` | yes | ok | ok | 121.041 | 119.562 | 121.041 | 70.2 | PASS | PASS | — (focus) | WIN |
+| `aer` | no | ok | ok | 1545.795 | 1549.732 | 1549.732 | 122.3 | PASS | PASS | 12.77× (12.77 / 12.97) | WIN |
 
-- vs `aer`: **WIN** — pooled speedup 12.907 >= 1.25, session medians 12.415/13.311 >= 1.0, focus/peer peak RSS ratio 0.577 <= 2.0; block speedups S1 ['11.71', '13.11'] / S2 ['12.70', '13.92']; focus/peer peak RSS median = 0.58×
+- vs `aer`: **WIN** — pooled speedup 12.772 >= 1.25, session medians 12.772/12.974 >= 1.0, focus/peer peak RSS ratio 0.574 <= 2.0; block speedups S1 ['12.69', '12.86'] / S2 ['12.58', '13.37']; focus/peer peak RSS median = 0.57×
 
 ### `mps_additive_brick4_n120` — Additive Python MPS brick4 <Z0 Zlast>, n=120, bond 64
 
@@ -207,10 +207,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 22.176 | 34.249 | 25.262 | 44.3 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 253.078 | 418.005 | 315.615 | 157.3 | PASS |  | 11.56× (11.41 / 12.35) | WIN |
+| `sf_additive` | yes | ok | ok | 25.122 | 23.996 | 23.996 | 43.8 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 249.294 | 249.428 | 249.294 | 156.8 | PASS |  | 10.39× (9.96 / 10.39) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 11.560 >= 1.25, session medians 11.412/12.350 >= 1.0, focus/peer peak RSS ratio 0.282 <= 2.0; block speedups S1 ['11.22', '11.61'] / S2 ['13.19', '11.51']; focus/peer peak RSS median = 0.28×
+- vs `quimb`: **WIN** — pooled speedup 10.393 >= 1.25, session medians 9.962/10.393 >= 1.0, focus/peer peak RSS ratio 0.279 <= 2.0; block speedups S1 ['9.36', '10.56'] / S2 ['10.56', '10.22']; focus/peer peak RSS median = 0.28×
 
 ### `mps_bond_tvd_n16_chi2` — MPS brick4 n=16 dense TVD vs exact at chi=2
 
@@ -221,62 +221,62 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 7.149 | 6.704 | 6.729 | 47.1 | PASS | FAIL | — (focus) | WIN |
-| `sf_additive` | no | ok | ok | 22.851 | 13.903 | 18.312 | 47.3 | PASS | FAIL | 2.34× (3.32 / 2.06) | WIN |
-| `aer` | no | ok | ok | 106.659 | 75.795 | 87.387 | 86.8 | PASS | FAIL | 13.32× (15.08 / 11.43) | WIN |
-| `quimb` | no | ok | ok | 59.160 | 40.432 | 48.738 | 160.5 | PASS | FAIL | 7.05× (8.39 / 6.07) | WIN |
-| `tenpy` | no | ok | ok | 378.343 | 242.381 | 294.923 | 116.2 | PASS | FAIL | 45.10× (53.46 / 36.53) | WIN |
-| `itensor` | no | ok | ok | 59.068 | 62.922 | 60.472 | 1154.2 | PASS | FAIL | 8.21× (8.21 / 9.67) | WIN |
+| `sf_core` | yes | ok | ok | 4.851 | 4.816 | 4.816 | 46.3 | PASS | FAIL | — (focus) | WIN |
+| `sf_additive` | no | ok | ok | 8.443 | 8.414 | 8.414 | 46.7 | PASS | FAIL | 1.75× (1.78 / 1.75) | WIN |
+| `aer` | no | ok | ok | 55.126 | 54.100 | 54.626 | 86.7 | PASS | FAIL | 11.25× (11.53 / 11.25) | WIN |
+| `quimb` | no | ok | ok | 30.262 | 29.585 | 29.585 | 159.2 | PASS | FAIL | 6.14× (6.38 / 6.14) | WIN |
+| `tenpy` | no | ok | ok | 180.837 | 177.351 | 177.576 | 115.8 | PASS | FAIL | 36.83× (37.97 / 36.83) | WIN |
+| `itensor` | no | ok | ok | 28.282 | 29.595 | 28.282 | 1138.0 | PASS | FAIL | 6.17× (6.05 / 6.21) | WIN |
 
-- vs `sf_additive`: **WIN** — pooled speedup 2.341 >= 1.25, session medians 3.324/2.058 >= 1.0, focus/peer peak RSS ratio 0.994 <= 2.0; block speedups S1 ['2.47', '4.18'] / S2 ['2.21', '1.90']; focus/peer peak RSS median = 0.99×
-- vs `aer`: **WIN** — pooled speedup 13.321 >= 1.25, session medians 15.084/11.430 >= 1.0, focus/peer peak RSS ratio 0.542 <= 2.0; block speedups S1 ['13.98', '16.19'] / S2 ['10.20', '12.66']; focus/peer peak RSS median = 0.54×
-- vs `quimb`: **WIN** — pooled speedup 7.045 >= 1.25, session medians 8.385/6.068 >= 1.0, focus/peer peak RSS ratio 0.293 <= 2.0; block speedups S1 ['7.65', '9.12'] / S2 ['5.70', '6.44']; focus/peer peak RSS median = 0.29×
-- vs `tenpy`: **WIN** — pooled speedup 45.100 >= 1.25, session medians 53.456/36.535 >= 1.0, focus/peer peak RSS ratio 0.405 <= 2.0; block speedups S1 ['49.88', '57.03'] / S2 ['32.75', '40.32']; focus/peer peak RSS median = 0.40×
-- vs `itensor`: **WIN** — pooled speedup 8.207 >= 1.25, session medians 8.207/9.671 >= 1.0, focus/peer peak RSS ratio 0.041 <= 2.0; block speedups S1 ['8.58', '7.84'] / S2 ['6.84', '12.50']; focus/peer peak RSS median = 0.04×
+- vs `sf_additive`: **WIN** — pooled speedup 1.749 >= 1.25, session medians 1.778/1.749 >= 1.0, focus/peer peak RSS ratio 0.990 <= 2.0; block speedups S1 ['2.10', '1.45'] / S2 ['1.68', '1.81']; focus/peer peak RSS median = 0.99×
+- vs `aer`: **WIN** — pooled speedup 11.248 >= 1.25, session medians 11.527/11.248 >= 1.0, focus/peer peak RSS ratio 0.534 <= 2.0; block speedups S1 ['12.93', '10.13'] / S2 ['10.81', '11.69']; focus/peer peak RSS median = 0.53×
+- vs `quimb`: **WIN** — pooled speedup 6.144 >= 1.25, session medians 6.378/6.144 >= 1.0, focus/peer peak RSS ratio 0.291 <= 2.0; block speedups S1 ['7.58', '5.18'] / S2 ['6.11', '6.18']; focus/peer peak RSS median = 0.29×
+- vs `tenpy`: **WIN** — pooled speedup 36.834 >= 1.25, session medians 37.969/36.834 >= 1.0, focus/peer peak RSS ratio 0.400 <= 2.0; block speedups S1 ['43.91', '32.02'] / S2 ['36.57', '37.10']; focus/peer peak RSS median = 0.40×
+- vs `itensor`: **WIN** — pooled speedup 6.175 >= 1.25, session medians 6.054/6.205 >= 1.0, focus/peer peak RSS ratio 0.041 <= 2.0; block speedups S1 ['7.99', '4.12'] / S2 ['4.36', '8.05']; focus/peer peak RSS median = 0.04×
 
 ### `mps_bond_tvd_n16_chi4` — MPS brick4 n=16 dense TVD vs exact at chi=4
 
-- **Verdict: TIE** — within +/-25% of parity (or mixed session signs) vs sf_additive
+- **Verdict: WIN** — beats every peer with pooled paired-block median speedup >= 1.25, session medians >= 1.0, RSS ratio <= 2.0
 - Focus engine: `sf_core` · Family: `mps` · Op: `mps_bond_tvd` · Lane: `native_bond_sweep` · Kind: `performance` · Engines: `sf_core`, `sf_additive`, `aer`, `quimb`, `tenpy`, `itensor`
 - Timed scope / notes: Timed: fresh \|0> state + capped gate applications + extraction of all 2^16 amplitudes + TVD vs precomputed exact probabilities. chi=2 is an accuracy-characterization cap (physically lossy): frameworks differ in whether truncation is renormalized (SF/quimb keep norm_sq=0.992288, aer/tenpy ~1), TVD is computed on normalized probabilities; chi=4/8 are exact at brick depth 4 (max rank 4 per cut) and require norm_sq=1 within 1e-5.
-- Accuracy target: `sf_core`: tvd=1.08837e-15 (PASS vs le 0.001); `sf_additive`: tvd=1.13677e-15 (PASS vs le 0.001); `aer`: tvd=4.86382e-11 (PASS vs le 0.001); `quimb`: tvd=1.09694e-15 (PASS vs le 0.001); `tenpy`: tvd=1.0557e-15 (PASS vs le 0.001); `itensor`: tvd=1.08229e-15 (PASS vs le 0.001)
+- Accuracy target: `sf_core`: tvd=1.08897e-15 (PASS vs le 0.001); `sf_additive`: tvd=1.13653e-15 (PASS vs le 0.001); `aer`: tvd=4.86382e-11 (PASS vs le 0.001); `quimb`: tvd=1.09396e-15 (PASS vs le 0.001); `tenpy`: tvd=1.04986e-15 (PASS vs le 0.001); `itensor`: tvd=1.08408e-15 (PASS vs le 0.001)
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 7.419 | 9.319 | 7.848 | 47.1 | PASS | PASS | — (focus) | TIE |
-| `sf_additive` | no | ok | ok | 7.939 | 11.215 | 9.465 | 47.2 | PASS | PASS | 1.25× (1.00 / 1.34) | TIE |
-| `aer` | no | ok | ok | 64.150 | 84.155 | 75.294 | 87.0 | PASS | PASS | 9.61× (8.20 / 10.19) | WIN |
-| `quimb` | no | ok | ok | 34.373 | 45.531 | 45.289 | 160.4 | PASS | PASS | 5.38× (4.29 / 5.93) | WIN |
-| `tenpy` | no | ok | ok | 185.210 | 322.269 | 297.120 | 116.2 | PASS | PASS | 32.38× (24.20 / 32.96) | WIN |
-| `itensor` | no | ok | ok | 41.035 | 51.533 | 50.860 | 1157.0 | PASS | PASS | 6.68× (6.83 / 6.53) | WIN |
+| `sf_core` | yes | ok | ok | 5.214 | 6.026 | 5.682 | 46.4 | PASS | PASS | — (focus) | WIN |
+| `sf_additive` | no | ok | ok | 7.938 | 8.095 | 8.017 | 46.5 | PASS | PASS | 1.46× (1.44 / 1.49) | WIN |
+| `aer` | no | ok | ok | 53.843 | 54.630 | 54.130 | 86.1 | PASS | PASS | 9.70× (10.33 / 9.07) | WIN |
+| `quimb` | no | ok | ok | 30.898 | 31.275 | 31.086 | 159.4 | PASS | PASS | 5.44× (6.11 / 4.96) | WIN |
+| `tenpy` | no | ok | ok | 176.677 | 180.182 | 177.451 | 115.5 | PASS | PASS | 31.96× (34.18 / 29.22) | WIN |
+| `itensor` | no | ok | ok | 27.817 | 28.322 | 28.070 | 1097.5 | PASS | PASS | 4.95× (4.70 / 5.20) | WIN |
 
-- vs `sf_additive`: **TIE** — pooled paired-block median speedup 1.248 within +/-25% of parity (0.8..1.25); block speedups S1 ['1.00', '0.98', '1.32'] / S2 ['1.34', '1.46', '1.18']; focus/peer peak RSS median = 1.00×
-- vs `aer`: **WIN** — pooled speedup 9.609 >= 1.25, session medians 8.198/10.187 >= 1.0, focus/peer peak RSS ratio 0.541 <= 2.0; block speedups S1 ['8.00', '8.20', '11.28'] / S2 ['10.19', '10.78', '9.03']; focus/peer peak RSS median = 0.54×
-- vs `quimb`: **WIN** — pooled speedup 5.381 >= 1.25, session medians 4.288/5.928 >= 1.0, focus/peer peak RSS ratio 0.294 <= 2.0; block speedups S1 ['4.29', '4.12', '8.24'] / S2 ['6.22', '5.93', '4.83']; focus/peer peak RSS median = 0.29×
-- vs `tenpy`: **WIN** — pooled speedup 32.376 >= 1.25, session medians 24.199/32.959 >= 1.0, focus/peer peak RSS ratio 0.405 <= 2.0; block speedups S1 ['23.11', '24.20', '49.59'] / S2 ['32.96', '41.96', '31.79']; focus/peer peak RSS median = 0.41×
-- vs `itensor`: **WIN** — pooled speedup 6.682 >= 1.25, session medians 6.829/6.534 >= 1.0, focus/peer peak RSS ratio 0.041 <= 2.0; block speedups S1 ['7.82', '3.25', '6.83'] / S2 ['53.33', '6.53', '5.53']; focus/peer peak RSS median = 0.04×
+- vs `sf_additive`: **WIN** — pooled speedup 1.462 >= 1.25, session medians 1.436/1.487 >= 1.0, focus/peer peak RSS ratio 0.997 <= 2.0; block speedups S1 ['1.64', '1.44', '1.34'] / S2 ['1.26', '1.49', '1.50']; focus/peer peak RSS median = 1.00×
+- vs `aer`: **WIN** — pooled speedup 9.696 >= 1.25, session medians 10.327/9.065 >= 1.0, focus/peer peak RSS ratio 0.538 <= 2.0; block speedups S1 ['10.33', '10.76', '8.80'] / S2 ['8.44', '10.71', '9.07']; focus/peer peak RSS median = 0.54×
+- vs `quimb`: **WIN** — pooled speedup 5.438 >= 1.25, session medians 6.109/4.964 >= 1.0, focus/peer peak RSS ratio 0.291 <= 2.0; block speedups S1 ['6.15', '6.11', '4.57'] / S2 ['4.96', '5.91', '4.95']; focus/peer peak RSS median = 0.29×
+- vs `tenpy`: **WIN** — pooled speedup 31.959 >= 1.25, session medians 34.182/29.225 >= 1.0, focus/peer peak RSS ratio 0.401 <= 2.0; block speedups S1 ['34.18', '34.76', '29.84'] / S2 ['28.60', '34.08', '29.22']; focus/peer peak RSS median = 0.40×
+- vs `itensor`: **WIN** — pooled speedup 4.950 >= 1.25, session medians 4.698/5.203 >= 1.0, focus/peer peak RSS ratio 0.042 <= 2.0; block speedups S1 ['4.42', '5.71', '4.70'] / S2 ['5.38', '5.20', '4.14']; focus/peer peak RSS median = 0.04×
 
 ### `mps_bond_tvd_n16_chi8` — MPS brick4 n=16 dense TVD vs exact at chi=8
 
 - **Verdict: TIE** — within +/-25% of parity (or mixed session signs) vs sf_additive
 - Focus engine: `sf_core` · Family: `mps` · Op: `mps_bond_tvd` · Lane: `native_bond_sweep` · Kind: `performance` · Engines: `sf_core`, `sf_additive`, `aer`, `quimb`, `tenpy`, `itensor`
 - Timed scope / notes: Timed: fresh \|0> state + capped gate applications + extraction of all 2^16 amplitudes + TVD vs precomputed exact probabilities. chi=2 is an accuracy-characterization cap (physically lossy): frameworks differ in whether truncation is renormalized (SF/quimb keep norm_sq=0.992288, aer/tenpy ~1), TVD is computed on normalized probabilities; chi=4/8 are exact at brick depth 4 (max rank 4 per cut) and require norm_sq=1 within 1e-5.
-- Accuracy target: `sf_core`: tvd=1.08837e-15 (PASS vs le 0.001); `sf_additive`: tvd=9.5127e-16 (PASS vs le 0.001); `aer`: tvd=4.86382e-11 (PASS vs le 0.001); `quimb`: tvd=9.5532e-16 (PASS vs le 0.001); `tenpy`: tvd=1.0557e-15 (PASS vs le 0.001); `itensor`: tvd=1.08229e-15 (PASS vs le 0.001)
+- Accuracy target: `sf_core`: tvd=1.08897e-15 (PASS vs le 0.001); `sf_additive`: tvd=9.54036e-16 (PASS vs le 0.001); `aer`: tvd=4.86382e-11 (PASS vs le 0.001); `quimb`: tvd=9.4168e-16 (PASS vs le 0.001); `tenpy`: tvd=1.04986e-15 (PASS vs le 0.001); `itensor`: tvd=1.08408e-15 (PASS vs le 0.001)
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 9.866 | 10.327 | 10.231 | 47.1 | PASS | PASS | — (focus) | TIE |
-| `sf_additive` | no | ok | ok | 11.544 | 15.680 | 13.022 | 47.3 | PASS | PASS | 1.18× (1.13 / 1.40) | TIE |
-| `aer` | no | ok | ok | 92.158 | 107.487 | 101.077 | 87.2 | PASS | PASS | 8.78× (8.22 / 10.57) | WIN |
-| `quimb` | no | ok | ok | 54.210 | 54.044 | 54.127 | 160.5 | PASS | PASS | 4.91× (4.76 / 5.06) | WIN |
-| `tenpy` | no | ok | ok | 302.352 | 326.118 | 312.853 | 116.2 | PASS | PASS | 30.34× (30.64 / 30.03) | WIN |
-| `itensor` | no | ok | ok | 44.328 | 53.315 | 48.822 | 1101.1 | PASS | PASS | 4.44× (4.68 / 4.21) | WIN |
+| `sf_core` | yes | ok | ok | 5.666 | 5.988 | 5.827 | 46.3 | PASS | PASS | — (focus) | TIE |
+| `sf_additive` | no | ok | ok | 7.034 | 6.772 | 6.903 | 46.6 | PASS | PASS | 1.18× (1.28 / 1.16) | TIE |
+| `aer` | no | ok | ok | 58.298 | 55.476 | 56.468 | 86.2 | PASS | PASS | 9.97× (10.28 / 9.60) | WIN |
+| `quimb` | no | ok | ok | 31.383 | 30.222 | 30.945 | 159.6 | PASS | PASS | 5.60× (5.56 / 5.64) | WIN |
+| `tenpy` | no | ok | ok | 175.630 | 173.314 | 174.101 | 116.0 | PASS | PASS | 30.25× (31.40 / 28.94) | WIN |
+| `itensor` | no | ok | ok | 26.832 | 28.329 | 27.580 | 1135.2 | PASS | PASS | 5.44× (5.25 / 5.62) | WIN |
 
-- vs `sf_additive`: **TIE** — pooled paired-block median speedup 1.185 within +/-25% of parity (0.8..1.25); block speedups S1 ['1.12', '1.13', '1.17'] / S2 ['1.40', '1.55', '1.20']; focus/peer peak RSS median = 1.00×
-- vs `aer`: **WIN** — pooled speedup 8.780 >= 1.25, session medians 8.220/10.575 >= 1.0, focus/peer peak RSS ratio 0.540 <= 2.0; block speedups S1 ['8.22', '8.04', '9.34'] / S2 ['7.64', '10.61', '10.57']; focus/peer peak RSS median = 0.54×
-- vs `quimb`: **WIN** — pooled speedup 4.913 >= 1.25, session medians 4.764/5.062 >= 1.0, focus/peer peak RSS ratio 0.294 <= 2.0; block speedups S1 ['4.27', '4.76', '5.49'] / S2 ['4.35', '5.06', '5.23']; focus/peer peak RSS median = 0.29×
-- vs `tenpy`: **WIN** — pooled speedup 30.337 >= 1.25, session medians 30.645/30.030 >= 1.0, focus/peer peak RSS ratio 0.406 <= 2.0; block speedups S1 ['39.12', '26.66', '30.64'] / S2 ['23.67', '30.03', '37.15']; focus/peer peak RSS median = 0.41×
-- vs `itensor`: **WIN** — pooled speedup 4.445 >= 1.25, session medians 4.683/4.207 >= 1.0, focus/peer peak RSS ratio 0.043 <= 2.0; block speedups S1 ['5.82', '4.68', '3.93'] / S2 ['3.87', '4.21', '5.81']; focus/peer peak RSS median = 0.04×
+- vs `sf_additive`: **TIE** — pooled paired-block median speedup 1.178 within +/-25% of parity (0.8..1.25); block speedups S1 ['1.33', '1.17', '1.28'] / S2 ['1.19', '1.08', '1.16']; focus/peer peak RSS median = 0.99×
+- vs `aer`: **WIN** — pooled speedup 9.970 >= 1.25, session medians 10.280/9.596 >= 1.0, focus/peer peak RSS ratio 0.537 <= 2.0; block speedups S1 ['10.30', '9.66', '10.28'] / S2 ['9.60', '8.84', '10.90']; focus/peer peak RSS median = 0.54×
+- vs `quimb`: **WIN** — pooled speedup 5.599 >= 1.25, session medians 5.561/5.636 >= 1.0, focus/peer peak RSS ratio 0.290 <= 2.0; block speedups S1 ['5.56', '5.06', '6.15'] / S2 ['5.64', '4.82', '6.08']; focus/peer peak RSS median = 0.29×
+- vs `tenpy`: **WIN** — pooled speedup 30.253 >= 1.25, session medians 31.399/28.944 >= 1.0, focus/peer peak RSS ratio 0.399 <= 2.0; block speedups S1 ['31.40', '29.11', '33.01'] / S2 ['28.94', '27.88', '34.84']; focus/peer peak RSS median = 0.40×
+- vs `itensor`: **WIN** — pooled speedup 5.440 >= 1.25, session medians 5.255/5.624 >= 1.0, focus/peer peak RSS ratio 0.041 <= 2.0; block speedups S1 ['4.06', '5.65', '5.25'] / S2 ['3.80', '5.62', '5.87']; focus/peer peak RSS median = 0.04×
 
 ### `mps_bond_exp_n200_chi8` — MPS brick12 n=200 <Z0 Zlast> bond sweep chi=8
 
@@ -287,12 +287,12 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 75.594 | 128.268 | 102.738 | 48.0 | PASS | FAIL | — (focus) | WIN |
-| `aer` | no | ok | ok | 120.997 | 200.990 | 158.171 | 82.2 | PASS | FAIL | 1.58× (1.60 / 1.57) | WIN |
-| `itensor` | no | ok | ok | 1589.158 | 2595.687 | 2088.123 | 1113.5 | PASS | FAIL | 20.40× (21.06 / 20.24) | WIN |
+| `sf_core` | yes | ok | ok | 83.177 | 78.402 | 81.513 | 47.3 | PASS | FAIL | — (focus) | WIN |
+| `aer` | no | ok | ok | 128.605 | 125.373 | 126.983 | 81.2 | PASS | FAIL | 1.55× (1.55 / 1.60) | WIN |
+| `itensor` | no | ok | ok | 1540.936 | 1537.501 | 1539.159 | 1100.3 | PASS | FAIL | 18.88× (18.53 / 19.62) | WIN |
 
-- vs `aer`: **WIN** — pooled speedup 1.578 >= 1.25, session medians 1.605/1.568 >= 1.0, focus/peer peak RSS ratio 0.584 <= 2.0; block speedups S1 ['1.70', '1.51'] / S2 ['1.49', '1.65']; focus/peer peak RSS median = 0.58×
-- vs `itensor`: **WIN** — pooled speedup 20.402 >= 1.25, session medians 21.057/20.240 >= 1.0, focus/peer peak RSS ratio 0.043 <= 2.0; block speedups S1 ['21.89', '20.23'] / S2 ['19.90', '20.58']; focus/peer peak RSS median = 0.04×
+- vs `aer`: **WIN** — pooled speedup 1.549 >= 1.25, session medians 1.546/1.601 >= 1.0, focus/peer peak RSS ratio 0.583 <= 2.0; block speedups S1 ['1.54', '1.56'] / S2 ['1.54', '1.66']; focus/peer peak RSS median = 0.58×
+- vs `itensor`: **WIN** — pooled speedup 18.881 >= 1.25, session medians 18.527/19.623 >= 1.0, focus/peer peak RSS ratio 0.043 <= 2.0; block speedups S1 ['18.63', '18.42'] / S2 ['19.13', '20.11']; focus/peer peak RSS median = 0.04×
 
 ### `mps_bond_exp_n200_chi16` — MPS brick12 n=200 <Z0 Zlast> bond sweep chi=16
 
@@ -303,44 +303,44 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 231.389 | 454.445 | 319.314 | 50.6 | PASS | PASS | — (focus) | TIE |
-| `aer` | no | ok | ok | 244.408 | 424.511 | 335.730 | 84.5 | PASS | PASS | 1.04× (1.06 / 0.95) | TIE |
-| `itensor` | no | ok | ok | 2312.518 | 3138.219 | 2814.493 | 1229.0 | PASS | PASS | 7.84× (10.02 / 6.95) | WIN |
+| `sf_core` | yes | ok | ok | 255.182 | 243.134 | 246.703 | 49.7 | PASS | PASS | — (focus) | TIE |
+| `aer` | no | ok | ok | 256.624 | 249.329 | 254.153 | 83.9 | PASS | PASS | 1.02× (1.01 / 1.03) | TIE |
+| `itensor` | no | ok | ok | 1816.683 | 1797.555 | 1813.157 | 1206.8 | PASS | PASS | 7.30× (7.13 / 7.39) | WIN |
 
-- vs `aer`: **TIE** — pooled paired-block median speedup 1.038 within +/-25% of parity (0.8..1.25); block speedups S1 ['1.10', '1.02'] / S2 ['0.83', '1.06']; focus/peer peak RSS median = 0.60×
-- vs `itensor`: **WIN** — pooled speedup 7.835 >= 1.25, session medians 10.025/6.951 >= 1.0, focus/peer peak RSS ratio 0.041 <= 2.0; block speedups S1 ['11.73', '8.32'] / S2 ['6.55', '7.35']; focus/peer peak RSS median = 0.04×
+- vs `aer`: **TIE** — pooled paired-block median speedup 1.021 within +/-25% of parity (0.8..1.25); block speedups S1 ['0.99', '1.03'] / S2 ['1.02', '1.03']; focus/peer peak RSS median = 0.59×
+- vs `itensor`: **WIN** — pooled speedup 7.300 >= 1.25, session medians 7.126/7.394 >= 1.0, focus/peer peak RSS ratio 0.041 <= 2.0; block speedups S1 ['6.85', '7.40'] / S2 ['7.59', '7.20']; focus/peer peak RSS median = 0.04×
 
 ### `mps_bond_exp_n200_chi32` — MPS brick12 n=200 <Z0 Zlast> bond sweep chi=32
 
-- **Verdict: TIE** — within +/-25% of parity (or mixed session signs) vs aer
+- **Verdict: LOSS** — loses to aer by the pooled speedup rule
 - Focus engine: `sf_core` · Family: `mps` · Op: `mps_bond_expectation` · Lane: `native_bond_sweep` · Kind: `accuracy_sweep` · Engines: `sf_core`, `aer`, `itensor`
 - Timed scope / notes: Accuracy-vs-cap sweep on a bond-64-converged reference; check is a finiteness/bound sanity gate, accuracy_target drives time-to-target table.
 - Accuracy target: `sf_core`: zz=0.133363 (PASS vs abs_diff_le 1e-06); `aer`: zz=0.133363 (PASS vs abs_diff_le 1e-06); `itensor`: zz=0.133363 (PASS vs abs_diff_le 1e-06)
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 709.889 | 906.846 | 818.449 | 57.0 | PASS | PASS | — (focus) | TIE |
-| `aer` | no | ok | ok | 565.047 | 831.820 | 690.527 | 90.6 | PASS | PASS | 0.84× (0.79 / 0.92) | TIE |
-| `itensor` | no | ok | ok | 3381.460 | 3519.144 | 3485.478 | 1267.0 | PASS | PASS | 4.32× (4.76 / 3.88) | WIN |
+| `sf_core` | yes | ok | ok | 629.581 | 582.827 | 592.290 | 55.7 | PASS | PASS | — (focus) | LOSS |
+| `aer` | no | ok | ok | 442.802 | 441.593 | 441.593 | 89.6 | PASS | PASS | 0.75× (0.71 / 0.76) | LOSS |
+| `itensor` | no | ok | ok | 2047.101 | 2152.260 | 2079.710 | 1286.1 | PASS | PASS | 3.55× (3.27 / 3.69) | WIN |
 
-- vs `aer`: **TIE** — pooled paired-block median speedup 0.844 within +/-25% of parity (0.8..1.25); block speedups S1 ['0.73', '0.85'] / S2 ['0.99', '0.84']; focus/peer peak RSS median = 0.63×
-- vs `itensor`: **WIN** — pooled speedup 4.325 >= 1.25, session medians 4.765/3.880 >= 1.0, focus/peer peak RSS ratio 0.045 <= 2.0; block speedups S1 ['4.79', '4.74'] / S2 ['3.91', '3.85']; focus/peer peak RSS median = 0.04×
+- vs `aer`: **LOSS** — pooled paired-block median speedup 0.752 <= 0.8 (focus >=25% slower); block speedups S1 ['0.75', '0.66'] / S2 ['0.75', '0.76']; focus/peer peak RSS median = 0.62×
+- vs `itensor`: **WIN** — pooled speedup 3.545 >= 1.25, session medians 3.265/3.692 >= 1.0, focus/peer peak RSS ratio 0.043 <= 2.0; block speedups S1 ['3.52', '3.01'] / S2 ['3.82', '3.57']; focus/peer peak RSS median = 0.04×
 
 ### `mps_bond_exp_n200_chi64` — MPS brick12 n=200 <Z0 Zlast> bond sweep chi=64
 
-- **Verdict: TIE** — within +/-25% of parity (or mixed session signs) vs aer
+- **Verdict: LOSS** — loses to aer by the pooled speedup rule
 - Focus engine: `sf_core` · Family: `mps` · Op: `mps_bond_expectation` · Lane: `native_bond_sweep` · Kind: `accuracy_sweep` · Engines: `sf_core`, `aer`, `itensor`
 - Timed scope / notes: Accuracy-vs-cap sweep on a bond-64-converged reference; check is a finiteness/bound sanity gate, accuracy_target drives time-to-target table.
 - Accuracy target: `sf_core`: zz=0.133363 (PASS vs abs_diff_le 1e-06); `aer`: zz=0.133363 (PASS vs abs_diff_le 1e-06); `itensor`: zz=0.133363 (PASS vs abs_diff_le 1e-06)
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 667.280 | 883.182 | 778.570 | 73.7 | PASS | PASS | — (focus) | TIE |
-| `aer` | no | ok | ok | 606.355 | 742.727 | 681.078 | 89.2 | PASS | PASS | 0.87× (0.91 / 0.84) | TIE |
-| `itensor` | no | ok | ok | 2959.437 | 3672.240 | 3298.777 | 1218.4 | PASS | PASS | 4.33× (4.43 / 4.16) | WIN |
+| `sf_core` | yes | ok | ok | 560.583 | 553.824 | 560.349 | 73.2 | PASS | PASS | — (focus) | LOSS |
+| `aer` | no | ok | ok | 446.371 | 441.447 | 446.371 | 88.4 | PASS | PASS | 0.80× (0.80 / 0.80) | LOSS |
+| `itensor` | no | ok | ok | 2161.788 | 2159.778 | 2161.788 | 1252.5 | PASS | PASS | 3.88× (3.86 / 3.90) | WIN |
 
-- vs `aer`: **TIE** — pooled paired-block median speedup 0.870 within +/-25% of parity (0.8..1.25); block speedups S1 ['0.90', '0.92'] / S2 ['0.84', '0.84']; focus/peer peak RSS median = 0.83×
-- vs `itensor`: **WIN** — pooled speedup 4.325 >= 1.25, session medians 4.434/4.158 >= 1.0, focus/peer peak RSS ratio 0.060 <= 2.0; block speedups S1 ['4.32', '4.55'] / S2 ['4.33', '3.98']; focus/peer peak RSS median = 0.06×
+- vs `aer`: **LOSS** — pooled paired-block median speedup 0.796 <= 0.8 (focus >=25% slower); block speedups S1 ['0.79', '0.81'] / S2 ['0.76', '0.84']; focus/peer peak RSS median = 0.83×
+- vs `itensor`: **WIN** — pooled speedup 3.877 >= 1.25, session medians 3.856/3.898 >= 1.0, focus/peer peak RSS ratio 0.058 <= 2.0; block speedups S1 ['3.95', '3.76'] / S2 ['3.99', '3.81']; focus/peer peak RSS median = 0.06×
 
 ## Family: MPO (specialized and generic builders)
 
@@ -352,12 +352,12 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 0.905 | 0.730 | 0.795 | 43.1 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 1.638 | 2.072 | 1.894 | 150.0 | PASS |  | 2.24× (1.86 / 2.93) | WIN |
-| `tenpy` | no | ok | ok | 196.370 | 250.983 | 224.687 | 112.5 | PASS |  | 278.96× (224.51 / 353.93) | WIN |
+| `sf_additive` | yes | ok | ok | 0.510 | 0.671 | 0.549 | 42.6 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 1.207 | 1.040 | 1.040 | 149.0 | PASS |  | 1.91× (2.36 / 1.58) | WIN |
+| `tenpy` | no | ok | ok | 149.119 | 151.605 | 150.850 | 111.9 | PASS |  | 273.93× (292.47 / 230.08) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 2.239 >= 1.25, session medians 1.856/2.931 >= 1.0, focus/peer peak RSS ratio 0.288 <= 2.0; block speedups S1 ['2.09', '1.62'] / S2 ['3.48', '2.39']; focus/peer peak RSS median = 0.29×
-- vs `tenpy`: **WIN** — pooled speedup 278.956 >= 1.25, session medians 224.507/353.931 >= 1.0, focus/peer peak RSS ratio 0.383 <= 2.0; block speedups S1 ['263.73', '185.28'] / S2 ['413.68', '294.18']; focus/peer peak RSS median = 0.38×
+- vs `quimb`: **WIN** — pooled speedup 1.907 >= 1.25, session medians 2.361/1.583 >= 1.0, focus/peer peak RSS ratio 0.286 <= 2.0; block speedups S1 ['2.74', '1.98'] / S2 ['1.83', '1.33']; focus/peer peak RSS median = 0.29×
+- vs `tenpy`: **WIN** — pooled speedup 273.932 >= 1.25, session medians 292.472/230.084 >= 1.0, focus/peer peak RSS ratio 0.381 <= 2.0; block speedups S1 ['286.21', '298.73'] / S2 ['261.65', '198.52']; focus/peer peak RSS median = 0.38×
 
 ### `mpo_heis_expect_n64` — Specialized Heisenberg MPO expectation on \|0...0>, n=64
 
@@ -367,12 +367,12 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 2.944 | 2.668 | 2.944 | 43.2 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 17.574 | 22.807 | 19.808 | 149.9 | PASS |  | 6.56× (5.99 / 9.07) | WIN |
-| `tenpy` | no | ok | ok | 68.473 | 85.482 | 76.840 | 112.0 | PASS |  | 25.28× (23.30 / 33.58) | WIN |
+| `sf_additive` | yes | ok | ok | 1.365 | 1.379 | 1.379 | 42.4 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 13.158 | 13.636 | 13.463 | 148.9 | PASS |  | 9.89× (9.66 / 9.89) | WIN |
+| `tenpy` | no | ok | ok | 52.615 | 53.729 | 53.465 | 111.0 | PASS |  | 38.96× (38.58 / 38.96) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 6.557 >= 1.25, session medians 5.993/9.068 >= 1.0, focus/peer peak RSS ratio 0.288 <= 2.0; block speedups S1 ['5.48', '6.51'] / S2 ['11.53', '6.61']; focus/peer peak RSS median = 0.29×
-- vs `tenpy`: **WIN** — pooled speedup 25.282 >= 1.25, session medians 23.303/33.580 >= 1.0, focus/peer peak RSS ratio 0.386 <= 2.0; block speedups S1 ['22.33', '24.28'] / S2 ['40.87', '26.29']; focus/peer peak RSS median = 0.39×
+- vs `quimb`: **WIN** — pooled speedup 9.889 >= 1.25, session medians 9.665/9.889 >= 1.0, focus/peer peak RSS ratio 0.285 <= 2.0; block speedups S1 ['9.04', '10.29'] / S2 ['10.07', '9.71']; focus/peer peak RSS median = 0.28×
+- vs `tenpy`: **WIN** — pooled speedup 38.965 >= 1.25, session medians 38.579/38.965 >= 1.0, focus/peer peak RSS ratio 0.382 <= 2.0; block speedups S1 ['37.68', '39.48'] / S2 ['39.45', '38.48']; focus/peer peak RSS median = 0.38×
 
 ### `mpo_heis_apply_n32` — Specialized Heisenberg MPO apply+compress cap 32, n=32
 
@@ -382,12 +382,12 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 6.416 | 6.820 | 6.641 | 43.8 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 17.757 | 18.713 | 18.713 | 154.4 | PASS |  | 2.74× (2.77 / 2.74) | WIN |
-| `tenpy` | no | ok | ok | 135.339 | 174.315 | 159.130 | 111.7 | PASS |  | 23.92× (21.08 / 25.56) | WIN |
+| `sf_additive` | yes | ok | ok | 4.055 | 3.956 | 4.028 | 43.0 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 11.037 | 11.697 | 11.400 | 153.6 | PASS |  | 2.83× (2.72 / 2.96) | WIN |
+| `tenpy` | no | ok | ok | 99.607 | 100.305 | 100.305 | 111.1 | PASS |  | 24.98× (24.57 / 25.36) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 2.744 >= 1.25, session medians 2.773/2.744 >= 1.0, focus/peer peak RSS ratio 0.283 <= 2.0; block speedups S1 ['2.21', '3.34'] / S2 ['2.82', '2.66']; focus/peer peak RSS median = 0.28×
-- vs `tenpy`: **WIN** — pooled speedup 23.925 >= 1.25, session medians 21.080/25.558 >= 1.0, focus/peer peak RSS ratio 0.392 <= 2.0; block speedups S1 ['22.37', '19.79'] / S2 ['25.48', '25.64']; focus/peer peak RSS median = 0.39×
+- vs `quimb`: **WIN** — pooled speedup 2.830 >= 1.25, session medians 2.722/2.959 >= 1.0, focus/peer peak RSS ratio 0.280 <= 2.0; block speedups S1 ['2.87', '2.58'] / S2 ['3.12', '2.79']; focus/peer peak RSS median = 0.28×
+- vs `tenpy`: **WIN** — pooled speedup 24.977 >= 1.25, session medians 24.565/25.365 >= 1.0, focus/peer peak RSS ratio 0.387 <= 2.0; block speedups S1 ['25.21', '23.93'] / S2 ['25.98', '24.75']; focus/peer peak RSS median = 0.39×
 
 ### `mpo_generic_heis_build_n32` — Generic Pauli-sum Heisenberg MPO build, n=32
 
@@ -397,54 +397,54 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 7.298 | 8.670 | 8.247 | 44.1 | PASS |  | — (focus) | TIE |
-| `quimb` | no | ok | ok | 1168.862 | 1450.923 | 1316.257 | 186.4 | PASS |  | 165.12× (160.60 / 167.35) | WIN |
-| `itensor` | no | ok | ok | 8.043 | 163.194 | 8.245 | 1037.3 | PASS |  | 1.12× (1.12 / 18.76) | TIE |
+| `sf_additive` | yes | ok | ok | 4.743 | 5.334 | 5.095 | 43.5 | PASS |  | — (focus) | TIE |
+| `quimb` | no | ok | ok | 843.364 | 897.525 | 852.716 | 185.6 | PASS |  | 175.52× (177.97 / 168.07) | WIN |
+| `itensor` | no | ok | ok | 5.750 | 6.001 | 5.972 | 1015.2 | PASS |  | 1.13× (1.22 / 1.13) | TIE |
 
-- vs `quimb`: **WIN** — pooled speedup 165.122 >= 1.25, session medians 160.602/167.347 >= 1.0, focus/peer peak RSS ratio 0.237 <= 2.0; block speedups S1 ['154.86', '166.34'] / S2 ['170.79', '163.90']; focus/peer peak RSS median = 0.24×
-- vs `itensor`: **TIE** — pooled paired-block median speedup 1.115 within +/-25% of parity (0.8..1.25); block speedups S1 ['0.95', '1.28'] / S2 ['36.62', '0.91']; focus/peer peak RSS median = 0.04×
+- vs `quimb`: **WIN** — pooled speedup 175.518 >= 1.25, session medians 177.971/168.065 >= 1.0, focus/peer peak RSS ratio 0.234 <= 2.0; block speedups S1 ['174.96', '180.98'] / S2 ['176.08', '160.05']; focus/peer peak RSS median = 0.23×
+- vs `itensor`: **TIE** — pooled paired-block median speedup 1.134 within +/-25% of parity (0.8..1.25); block speedups S1 ['1.11', '1.33'] / S2 ['1.09', '1.16']; focus/peer peak RSS median = 0.04×
 
 ### `mpo_generic_heis_expect_n32` — Generic Pauli-sum Heisenberg MPO expectation, n=32
 
-- **Verdict: WIN** — beats every peer with pooled paired-block median speedup >= 1.25, session medians >= 1.0, RSS ratio <= 2.0
+- **Verdict: TIE** — within +/-25% of parity (or mixed session signs) vs itensor
 - Focus engine: `sf_additive` · Family: `mpo` · Op: `mpo_expect` · Lane: `generic_builder` · Kind: `performance` · Engines: `sf_additive`, `quimb`, `itensor`
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 1.186 | 1.221 | 1.186 | 44.1 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 33.743 | 18.436 | 26.335 | 182.9 | PASS |  | 22.34× (28.53 / 15.46) | WIN |
-| `itensor` | no | ok | ok | 2.032 | 1.848 | 2.032 | 1025.7 | PASS |  | 1.72× (1.72 / 1.64) | WIN |
+| `sf_additive` | yes | ok | ok | 0.707 | 1.159 | 0.735 | 43.4 | PASS |  | — (focus) | TIE |
+| `quimb` | no | ok | ok | 11.054 | 10.646 | 10.701 | 181.9 | PASS |  | 14.30× (15.69 / 10.54) | WIN |
+| `itensor` | no | ok | ok | 0.825 | 0.783 | 0.783 | 1018.0 | PASS |  | 1.09× (1.16 / 0.79) | TIE |
 
-- vs `quimb`: **WIN** — pooled speedup 22.338 >= 1.25, session medians 28.527/15.463 >= 1.0, focus/peer peak RSS ratio 0.241 <= 2.0; block speedups S1 ['30.02', '27.04'] / S2 ['17.64', '13.29']; focus/peer peak RSS median = 0.24×
-- vs `itensor`: **WIN** — pooled speedup 1.721 >= 1.25, session medians 1.721/1.644 >= 1.0, focus/peer peak RSS ratio 0.043 <= 2.0; block speedups S1 ['1.88', '1.56'] / S2 ['2.41', '0.87']; focus/peer peak RSS median = 0.04×
+- vs `quimb`: **WIN** — pooled speedup 14.296 >= 1.25, session medians 15.690/10.537 >= 1.0, focus/peer peak RSS ratio 0.239 <= 2.0; block speedups S1 ['14.36', '17.02'] / S2 ['14.23', '6.84']; focus/peer peak RSS median = 0.24×
+- vs `itensor`: **TIE** — pooled paired-block median speedup 1.087 within +/-25% of parity (0.8..1.25); block speedups S1 ['1.24', '1.08'] / S2 ['1.09', '0.48']; focus/peer peak RSS median = 0.04×
 
 ### `mpo_generic_heis_apply_n24` — Generic Pauli-sum Heisenberg MPO apply+compress cap 32, n=24
 
-- **Verdict: TIE** — within +/-25% of parity (or mixed session signs) vs itensor
+- **Verdict: WIN** — beats every peer with pooled paired-block median speedup >= 1.25, session medians >= 1.0, RSS ratio <= 2.0
 - Focus engine: `sf_additive` · Family: `mpo` · Op: `mpo_apply` · Lane: `generic_builder` · Kind: `performance` · Engines: `sf_additive`, `quimb`, `itensor`
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 4.309 | 6.555 | 5.794 | 44.1 | PASS |  | — (focus) | TIE |
-| `quimb` | no | ok | ok | 17.629 | 31.288 | 24.078 | 164.6 | PASS |  | 4.77× (4.27 / 4.77) | WIN |
-| `itensor` | no | ok | ok | 4.747 | 27.056 | 6.778 | 1032.8 | PASS |  | 1.19× (1.11 / 4.07) | TIE |
+| `sf_additive` | yes | ok | ok | 2.721 | 2.700 | 2.700 | 43.5 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 12.702 | 12.663 | 12.702 | 164.0 | PASS |  | 4.69× (4.69 / 4.70) | WIN |
+| `itensor` | no | ok | ok | 3.722 | 3.956 | 3.956 | 1029.1 | PASS |  | 1.47× (1.38 / 1.47) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 4.772 >= 1.25, session medians 4.273/4.772 >= 1.0, focus/peer peak RSS ratio 0.268 <= 2.0; block speedups S1 ['5.19', '3.36'] / S2 ['4.83', '4.71']; focus/peer peak RSS median = 0.27×
-- vs `itensor`: **TIE** — pooled paired-block median speedup 1.191 within +/-25% of parity (0.8..1.25); block speedups S1 ['1.14', '1.08'] / S2 ['6.90', '1.24']; focus/peer peak RSS median = 0.04×
+- vs `quimb`: **WIN** — pooled speedup 4.687 >= 1.25, session medians 4.686/4.702 >= 1.0, focus/peer peak RSS ratio 0.265 <= 2.0; block speedups S1 ['4.40', '4.97'] / S2 ['4.40', '5.00']; focus/peer peak RSS median = 0.27×
+- vs `itensor`: **WIN** — pooled speedup 1.469 >= 1.25, session medians 1.383/1.469 >= 1.0, focus/peer peak RSS ratio 0.042 <= 2.0; block speedups S1 ['1.15', '1.62'] / S2 ['1.38', '1.56']; focus/peer peak RSS median = 0.04×
 
 ### `mpo_generic_tfim_build_n32` — Generic Pauli-sum TFIM MPO build, n=32
 
-- **Verdict: WIN** — beats every peer with pooled paired-block median speedup >= 1.25, session medians >= 1.0, RSS ratio <= 2.0
+- **Verdict: TIE** — within +/-25% of parity (or mixed session signs) vs itensor
 - Focus engine: `sf_additive` · Family: `mpo` · Op: `mpo_build` · Lane: `generic_builder` · Kind: `performance` · Engines: `sf_additive`, `quimb`, `itensor`
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 4.076 | 5.890 | 5.025 | 43.7 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 621.289 | 789.139 | 701.651 | 165.9 | PASS |  | 139.84× (153.37 / 134.14) | WIN |
-| `itensor` | no | ok | ok | 4.693 | 30.628 | 6.217 | 1030.2 | PASS |  | 1.36× (1.18 / 5.04) | WIN |
+| `sf_additive` | yes | ok | ok | 4.685 | 4.020 | 4.377 | 43.3 | PASS |  | — (focus) | TIE |
+| `quimb` | no | ok | ok | 587.971 | 464.788 | 524.590 | 164.6 | PASS |  | 126.11× (129.86 / 121.24) | WIN |
+| `itensor` | no | ok | ok | 4.009 | 3.441 | 3.848 | 1010.8 | PASS |  | 0.88× (0.88 / 0.88) | TIE |
 
-- vs `quimb`: **WIN** — pooled speedup 139.836 >= 1.25, session medians 153.369/134.136 >= 1.0, focus/peer peak RSS ratio 0.264 <= 2.0; block speedups S1 ['141.53', '165.20'] / S2 ['138.14', '130.13']; focus/peer peak RSS median = 0.26×
-- vs `itensor`: **WIN** — pooled speedup 1.356 >= 1.25, session medians 1.179/5.045 >= 1.0, focus/peer peak RSS ratio 0.042 <= 2.0; block speedups S1 ['0.83', '1.53'] / S2 ['1.19', '8.90']; focus/peer peak RSS median = 0.04×
+- vs `quimb`: **WIN** — pooled speedup 126.107 >= 1.25, session medians 129.858/121.238 >= 1.0, focus/peer peak RSS ratio 0.263 <= 2.0; block speedups S1 ['154.39', '105.33'] / S2 ['95.59', '146.89']; focus/peer peak RSS median = 0.26×
+- vs `itensor`: **TIE** — pooled paired-block median speedup 0.883 within +/-25% of parity (0.8..1.25); block speedups S1 ['1.05', '0.72'] / S2 ['0.76', '1.01']; focus/peer peak RSS median = 0.04×
 
 ## Family: TTN (native and generic contraction)
 
@@ -456,10 +456,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 11.731 | 16.553 | 14.028 | 44.7 | PASS |  | — (focus) | WIN |
-| `itensor_ttn` | no | ok | ok | 47.356 | 48.651 | 48.651 | 1089.0 | PASS |  | 3.19× (4.04 / 2.93) | WIN |
+| `sf_additive` | yes | ok | ok | 10.341 | 9.964 | 9.965 | 43.6 | PASS |  | — (focus) | WIN |
+| `itensor_ttn` | no | ok | ok | 32.903 | 31.807 | 32.226 | 1084.8 | PASS |  | 3.14× (3.14 / 3.16) | WIN |
 
-- vs `itensor_ttn`: **WIN** — pooled speedup 3.195 >= 1.25, session medians 4.036/2.933 >= 1.0, focus/peer peak RSS ratio 0.041 <= 2.0; block speedups S1 ['5.03', '3.04'] / S2 ['3.34', '2.52']; focus/peer peak RSS median = 0.04×
+- vs `itensor_ttn`: **WIN** — pooled speedup 3.136 >= 1.25, session medians 3.136/3.157 >= 1.0, focus/peer peak RSS ratio 0.040 <= 2.0; block speedups S1 ['3.63', '2.64'] / S2 ['3.76', '2.55']; focus/peer peak RSS median = 0.04×
 
 ### `ttn_from_dense_brick4_n16` — Native TTN from dense exact n=16 state, bond<=16
 
@@ -469,8 +469,8 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 41.257 | 43.219 | 43.219 | 53.3 | PASS |  | — (focus) | UNKNOWN |
-| `itensor_ttn` | no | not_offered | not_offered | — | — | — | 1052.0 | FAIL |  | — | UNKNOWN |
+| `sf_additive` | yes | ok | ok | 26.150 | 25.610 | 25.755 | 52.5 | PASS |  | — (focus) | UNKNOWN |
+| `itensor_ttn` | no | not_offered | not_offered | — | — | — | 1049.9 | FAIL |  | — | UNKNOWN |
 
 - vs `itensor_ttn`: **UNKNOWN** — peer itensor_ttn not ok in both sessions (statuses {'session1': 'not_offered', 'session2': 'not_offered'}); block speedups S1 ['—', '—'] / S2 ['—', '—']; focus/peer peak RSS median = 0.05×
 - Non-ok `itensor_ttn` session1: `not_offered` — validate: NotOffered: NotOffered("ITensorNetworks 0.22.0 dense TTN constructor is broken upstream; not offered")
@@ -484,10 +484,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 2.103 | 2.199 | 2.199 | 53.7 | PASS |  | — (focus) | WIN |
-| `itensor_ttn` | no | ok | ok | 23.167 | 6.177 | 6.177 | 1158.8 | PASS |  | 2.82× (14.16 / 2.82) | WIN |
+| `sf_additive` | yes | ok | ok | 1.753 | 1.276 | 1.441 | 53.0 | PASS |  | — (focus) | WIN |
+| `itensor_ttn` | no | ok | ok | 3.793 | 2.881 | 3.416 | 1140.0 | PASS |  | 2.17× (2.17 / 2.27) | WIN |
 
-- vs `itensor_ttn`: **WIN** — pooled speedup 2.817 >= 1.25, session medians 14.157/2.817 >= 1.0, focus/peer peak RSS ratio 0.046 <= 2.0; block speedups S1 ['26.98', '1.33'] / S2 ['2.75', '2.88']; focus/peer peak RSS median = 0.05×
+- vs `itensor_ttn`: **WIN** — pooled speedup 2.173 >= 1.25, session medians 2.173/2.267 >= 1.0, focus/peer peak RSS ratio 0.047 <= 2.0; block speedups S1 ['2.26', '2.08'] / S2 ['2.63', '1.91']; focus/peer peak RSS median = 0.05×
 
 ### `ttn_expect_z0_n16` — Native TTN <Z0> query, n=16, bond<=16
 
@@ -497,10 +497,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 7.233 | 9.815 | 9.157 | 52.8 | PASS |  | — (focus) | TIE |
-| `itensor_ttn` | no | ok | ok | 5.394 | 25.195 | 7.553 | 1046.5 | PASS |  | 1.04× (0.83 / 2.52) | TIE |
+| `sf_additive` | yes | ok | ok | 4.840 | 5.185 | 4.876 | 52.0 | PASS |  | — (focus) | TIE |
+| `itensor_ttn` | no | ok | ok | 4.585 | 4.420 | 4.553 | 1069.4 | PASS |  | 0.93× (0.95 / 0.86) | TIE |
 
-- vs `itensor_ttn`: **TIE** — pooled paired-block median speedup 1.041 within +/-25% of parity (0.8..1.25); block speedups S1 ['1.23', '0.44'] / S2 ['0.86', '4.18']; focus/peer peak RSS median = 0.05×
+- vs `itensor_ttn`: **TIE** — pooled paired-block median speedup 0.934 within +/-25% of parity (0.8..1.25); block speedups S1 ['1.03', '0.86'] / S2 ['0.72', '1.01']; focus/peer peak RSS median = 0.05×
 
 ### `generic_ttn_contract_n12` — Generic labeled tensor-network contraction: TTN n=12
 
@@ -510,12 +510,12 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_generic` | yes | ok | ok | 0.930 | 0.894 | 0.894 | 43.4 | PASS |  | — (focus) | WIN |
-| `quimb_generic` | no | ok | ok | 1.466 | 2.964 | 2.035 | 149.1 | PASS |  | 2.77× (1.86 / 3.30) | WIN |
-| `tensornetwork` | no | ok | ok | 4.001 | 3.897 | 4.001 | 66.3 | PASS |  | 4.38× (4.84 / 4.38) | WIN |
+| `sf_generic` | yes | ok | ok | 0.514 | 0.501 | 0.507 | 43.0 | PASS |  | — (focus) | WIN |
+| `quimb_generic` | no | ok | ok | 1.226 | 0.905 | 0.944 | 147.9 | PASS |  | 1.86× (2.38 / 1.81) | WIN |
+| `tensornetwork` | no | ok | ok | 1.946 | 2.382 | 2.173 | 65.4 | PASS |  | 4.27× (3.79 / 4.76) | WIN |
 
-- vs `quimb_generic`: **WIN** — pooled speedup 2.767 >= 1.25, session medians 1.861/3.302 >= 1.0, focus/peer peak RSS ratio 0.291 <= 2.0; block speedups S1 ['2.64', '1.08'] / S2 ['3.71', '2.89']; focus/peer peak RSS median = 0.29×
-- vs `tensornetwork`: **WIN** — pooled speedup 4.380 >= 1.25, session medians 4.836/4.380 >= 1.0, focus/peer peak RSS ratio 0.655 <= 2.0; block speedups S1 ['6.30', '3.37'] / S2 ['3.62', '5.14']; focus/peer peak RSS median = 0.65×
+- vs `quimb_generic`: **WIN** — pooled speedup 1.862 >= 1.25, session medians 2.384/1.808 >= 1.0, focus/peer peak RSS ratio 0.291 <= 2.0; block speedups S1 ['2.87', '1.90'] / S2 ['1.83', '1.79']; focus/peer peak RSS median = 0.29×
+- vs `tensornetwork`: **WIN** — pooled speedup 4.267 >= 1.25, session medians 3.789/4.760 >= 1.0, focus/peer peak RSS ratio 0.657 <= 2.0; block speedups S1 ['3.83', '3.75'] / S2 ['4.70', '4.82']; focus/peer peak RSS median = 0.66×
 
 ## Family: PEPS 2D (native grids, circuits, generic contraction)
 
@@ -527,10 +527,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 0.963 | 0.909 | 0.909 | 43.4 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 1.907 | 1.931 | 1.931 | 148.5 | PASS |  | 2.17× (3.19 / 2.17) | WIN |
+| `sf_additive` | yes | ok | ok | 0.500 | 0.663 | 0.505 | 42.6 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 1.089 | 1.306 | 1.089 | 147.3 | PASS |  | 2.03× (2.19 / 1.96) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 2.172 >= 1.25, session medians 3.187/2.172 >= 1.0, focus/peer peak RSS ratio 0.292 <= 2.0; block speedups S1 ['5.49', '0.89'] / S2 ['2.70', '1.64']; focus/peer peak RSS median = 0.29×
+- vs `quimb`: **WIN** — pooled speedup 2.030 >= 1.25, session medians 2.187/1.961 >= 1.0, focus/peer peak RSS ratio 0.289 <= 2.0; block speedups S1 ['2.31', '2.07'] / S2 ['1.93', '1.99']; focus/peer peak RSS median = 0.29×
 
 ### `peps2d_grid_expect_z_3x3` — Identical random PEPS grid 3x3 d=2: normalized <Z_center>
 
@@ -540,10 +540,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 1.746 | 2.109 | 1.766 | 43.4 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 28.686 | 36.112 | 31.316 | 150.2 | PASS |  | 16.44× (16.44 / 18.10) | WIN |
+| `sf_additive` | yes | ok | ok | 0.997 | 0.952 | 0.952 | 42.7 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 18.530 | 20.363 | 19.478 | 148.8 | PASS |  | 21.39× (19.49 / 21.39) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 16.440 >= 1.25, session medians 16.440/18.102 >= 1.0, focus/peer peak RSS ratio 0.289 <= 2.0; block speedups S1 ['16.21', '16.67'] / S2 ['23.14', '13.07']; focus/peer peak RSS median = 0.29×
+- vs `quimb`: **WIN** — pooled speedup 21.392 >= 1.25, session medians 19.488/21.392 >= 1.0, focus/peer peak RSS ratio 0.287 <= 2.0; block speedups S1 ['24.06', '14.92'] / S2 ['21.46', '21.32']; focus/peer peak RSS median = 0.29×
 
 ### `peps2d_grid_norm_4x4` — Identical random PEPS grid 4x4 d=2: norm
 
@@ -552,10 +552,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 1.977 | 1.555 | 1.825 | 43.5 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 4.503 | 7.310 | 5.423 | 151.1 | PASS |  | 3.30× (2.27 / 4.64) | WIN |
+| `sf_additive` | yes | ok | ok | 1.420 | 1.149 | 1.291 | 42.7 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 4.333 | 2.746 | 3.526 | 150.0 | PASS |  | 2.85× (3.14 / 2.51) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 3.301 >= 1.25, session medians 2.273/4.641 >= 1.0, focus/peer peak RSS ratio 0.288 <= 2.0; block speedups S1 ['1.94', '2.60'] / S2 ['4.00', '5.28']; focus/peer peak RSS median = 0.29×
+- vs `quimb`: **WIN** — pooled speedup 2.852 >= 1.25, session medians 3.135/2.512 >= 1.0, focus/peer peak RSS ratio 0.285 <= 2.0; block speedups S1 ['2.63', '3.64'] / S2 ['1.95', '3.07']; focus/peer peak RSS median = 0.28×
 
 ### `peps2d_grid_expect_z_4x4` — Identical random PEPS grid 4x4 d=2: normalized <Z_center>
 
@@ -564,10 +564,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 2.174 | 3.961 | 2.514 | 43.8 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 11.165 | 14.175 | 12.678 | 150.2 | PASS |  | 5.14× (5.14 / 3.96) | WIN |
+| `sf_additive` | yes | ok | ok | 1.680 | 2.265 | 1.826 | 42.8 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 7.594 | 7.543 | 7.594 | 149.1 | PASS |  | 4.08× (4.53 / 3.39) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 5.135 >= 1.25, session medians 5.135/3.956 >= 1.0, focus/peer peak RSS ratio 0.292 <= 2.0; block speedups S1 ['5.13', '5.15'] / S2 ['5.23', '2.69']; focus/peer peak RSS median = 0.29×
+- vs `quimb`: **WIN** — pooled speedup 4.079 >= 1.25, session medians 4.527/3.391 >= 1.0, focus/peer peak RSS ratio 0.287 <= 2.0; block speedups S1 ['4.39', '4.66'] / S2 ['3.77', '3.01']; focus/peer peak RSS median = 0.29×
 
 ### `peps2d_circuit_2x2_l4` — PEPS 2x2 grid circuit (4 layers) statevector, cap 16
 
@@ -577,10 +577,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 3.238 | 3.554 | 3.533 | 43.8 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 5.584 | 7.338 | 6.924 | 151.3 | PASS |  | 1.82× (1.72 / 2.08) | WIN |
+| `sf_additive` | yes | ok | ok | 2.145 | 2.770 | 2.455 | 43.1 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 4.967 | 5.315 | 5.229 | 150.4 | PASS |  | 2.10× (2.31 / 1.92) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 1.820 >= 1.25, session medians 1.724/2.084 >= 1.0, focus/peer peak RSS ratio 0.289 <= 2.0; block speedups S1 ['1.72', '1.73'] / S2 ['2.25', '1.92']; focus/peer peak RSS median = 0.29×
+- vs `quimb`: **WIN** — pooled speedup 2.096 >= 1.25, session medians 2.314/1.919 >= 1.0, focus/peer peak RSS ratio 0.287 <= 2.0; block speedups S1 ['2.39', '2.24'] / S2 ['1.88', '1.95']; focus/peer peak RSS median = 0.29×
 
 ### `peps2d_circuit_3x3_l4_chi2` — PEPS 3x3 grid circuit (4 layers) statevector, cap 2
 
@@ -591,10 +591,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 9.091 | 9.013 | 9.021 | 43.9 | PASS | FAIL | — (focus) | WIN |
-| `quimb` | no | ok | ok | 24.167 | 33.495 | 28.509 | 156.2 | PASS | FAIL | 3.08× (2.65 / 3.72) | WIN |
+| `sf_additive` | yes | ok | ok | 5.292 | 6.103 | 5.538 | 43.3 | PASS | FAIL | — (focus) | WIN |
+| `quimb` | no | ok | ok | 19.366 | 20.753 | 20.116 | 155.5 | PASS | FAIL | 3.61× (3.67 / 3.43) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 3.084 >= 1.25, session medians 2.654/3.724 >= 1.0, focus/peer peak RSS ratio 0.281 <= 2.0; block speedups S1 ['2.85', '2.46'] / S2 ['3.32', '4.13']; focus/peer peak RSS median = 0.28×
+- vs `quimb`: **WIN** — pooled speedup 3.611 >= 1.25, session medians 3.667/3.427 >= 1.0, focus/peer peak RSS ratio 0.279 <= 2.0; block speedups S1 ['3.48', '3.85'] / S2 ['3.11', '3.74']; focus/peer peak RSS median = 0.28×
 
 ### `peps2d_circuit_3x3_l4_chi4` — PEPS 3x3 grid circuit (4 layers) statevector, cap 4
 
@@ -605,10 +605,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 8.795 | 14.623 | 11.781 | 44.6 | PASS | PASS | — (focus) | WIN |
-| `quimb` | no | ok | ok | 25.700 | 42.440 | 34.106 | 156.9 | PASS | PASS | 2.92× (2.92 / 2.90) | WIN |
+| `sf_additive` | yes | ok | ok | 6.729 | 6.620 | 6.729 | 43.8 | PASS | PASS | — (focus) | WIN |
+| `quimb` | no | ok | ok | 19.756 | 20.822 | 20.164 | 155.5 | PASS | PASS | 3.02× (2.94 / 3.15) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 2.920 >= 1.25, session medians 2.920/2.904 >= 1.0, focus/peer peak RSS ratio 0.284 <= 2.0; block speedups S1 ['2.85', '2.99'] / S2 ['2.77', '3.04']; focus/peer peak RSS median = 0.28×
+- vs `quimb`: **WIN** — pooled speedup 3.017 >= 1.25, session medians 2.937/3.151 >= 1.0, focus/peer peak RSS ratio 0.282 <= 2.0; block speedups S1 ['2.99', '2.88'] / S2 ['3.04', '3.26']; focus/peer peak RSS median = 0.28×
 
 ### `peps2d_circuit_3x3_l4_chi8` — PEPS 3x3 grid circuit (4 layers) statevector, cap 8
 
@@ -619,23 +619,23 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 10.420 | 12.415 | 12.415 | 44.7 | PASS | PASS | — (focus) | WIN |
-| `quimb` | no | ok | ok | 31.494 | 31.159 | 31.159 | 156.9 | PASS | PASS | 2.65× (3.15 / 2.52) | WIN |
+| `sf_additive` | yes | ok | ok | 6.745 | 6.837 | 6.837 | 43.8 | PASS | PASS | — (focus) | WIN |
+| `quimb` | no | ok | ok | 20.384 | 20.901 | 20.668 | 155.7 | PASS | PASS | 3.06× (3.03 / 3.06) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 2.653 >= 1.25, session medians 3.151/2.516 >= 1.0, focus/peer peak RSS ratio 0.285 <= 2.0; block speedups S1 ['3.65', '2.66'] / S2 ['2.65', '2.38']; focus/peer peak RSS median = 0.28×
+- vs `quimb`: **WIN** — pooled speedup 3.058 >= 1.25, session medians 3.026/3.058 >= 1.0, focus/peer peak RSS ratio 0.281 <= 2.0; block speedups S1 ['2.92', '3.13'] / S2 ['3.02', '3.10']; focus/peer peak RSS median = 0.28×
 
 ### `peps2d_circuit_4x4_l3_chi8` — PEPS 4x4 grid circuit (3 layers) statevector, cap 8
 
 - **Verdict: WIN** — beats every peer with pooled paired-block median speedup >= 1.25, session medians >= 1.0, RSS ratio <= 2.0
 - Focus engine: `sf_additive` · Family: `peps2d` · Op: `peps_circuit` · Lane: `native_bond_sweep` · Kind: `accuracy_sweep` · Engines: `sf_additive`, `quimb`
-- Accuracy target: `sf_additive`: tvd=1.08241e-15 (PASS vs le 0.001); `quimb`: tvd=1.13806e-15 (PASS vs le 0.001)
+- Accuracy target: `sf_additive`: tvd=1.07381e-15 (PASS vs le 0.001); `quimb`: tvd=1.13677e-15 (PASS vs le 0.001)
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 19.380 | 21.846 | 21.846 | 48.5 | PASS | PASS | — (focus) | WIN |
-| `quimb` | no | ok | ok | 49.368 | 59.716 | 53.783 | 163.2 | PASS | PASS | 2.73× (2.67 / 2.73) | WIN |
+| `sf_additive` | yes | ok | ok | 12.313 | 12.058 | 12.297 | 47.8 | PASS | PASS | — (focus) | WIN |
+| `quimb` | no | ok | ok | 36.740 | 36.815 | 36.815 | 162.4 | PASS | PASS | 2.99× (2.99 / 3.06) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 2.733 >= 1.25, session medians 2.667/2.733 >= 1.0, focus/peer peak RSS ratio 0.297 <= 2.0; block speedups S1 ['2.05', '3.28'] / S2 ['2.88', '2.59']; focus/peer peak RSS median = 0.30×
+- vs `quimb`: **WIN** — pooled speedup 2.986 >= 1.25, session medians 2.986/3.063 >= 1.0, focus/peer peak RSS ratio 0.294 <= 2.0; block speedups S1 ['2.94', '3.03'] / S2 ['2.90', '3.23']; focus/peer peak RSS median = 0.29×
 
 ### `generic_peps_contract_3x3` — Generic labeled tensor-network contraction: PEPS 3x3 d=2
 
@@ -644,12 +644,12 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_generic` | yes | ok | ok | 0.652 | 0.438 | 0.497 | 43.5 | PASS |  | — (focus) | WIN |
-| `quimb_generic` | no | ok | ok | 0.888 | 1.027 | 0.888 | 148.4 | PASS |  | 1.65× (1.44 / 2.51) | WIN |
-| `tensornetwork` | no | ok | ok | 2.248 | 2.448 | 2.448 | 65.7 | PASS |  | 4.94× (3.80 / 5.77) | WIN |
+| `sf_generic` | yes | ok | ok | 0.453 | 0.310 | 0.310 | 42.6 | PASS |  | — (focus) | WIN |
+| `quimb_generic` | no | ok | ok | 0.618 | 0.814 | 0.618 | 147.2 | PASS |  | 2.19× (1.74 / 2.58) | WIN |
+| `tensornetwork` | no | ok | ok | 1.216 | 1.309 | 1.252 | 64.7 | PASS |  | 4.26× (3.65 / 4.26) | WIN |
 
-- vs `quimb_generic`: **WIN** — pooled speedup 1.649 >= 1.25, session medians 1.440/2.513 >= 1.0, focus/peer peak RSS ratio 0.293 <= 2.0; block speedups S1 ['1.15', '1.73'] / S2 ['3.46', '1.57']; focus/peer peak RSS median = 0.29×
-- vs `tensornetwork`: **WIN** — pooled speedup 4.935 >= 1.25, session medians 3.798/5.775 >= 1.0, focus/peer peak RSS ratio 0.662 <= 2.0; block speedups S1 ['2.48', '5.12'] / S2 ['6.80', '4.75']; focus/peer peak RSS median = 0.66×
+- vs `quimb_generic`: **WIN** — pooled speedup 2.194 >= 1.25, session medians 1.740/2.584 >= 1.0, focus/peer peak RSS ratio 0.290 <= 2.0; block speedups S1 ['2.55', '0.93'] / S2 ['1.84', '3.33']; focus/peer peak RSS median = 0.29×
+- vs `tensornetwork`: **WIN** — pooled speedup 4.258 >= 1.25, session medians 3.651/4.258 >= 1.0, focus/peer peak RSS ratio 0.659 <= 2.0; block speedups S1 ['5.73', '1.57'] / S2 ['5.10', '3.41']; focus/peer peak RSS median = 0.66×
 
 ## Family: PEPS 3D (solo native + generic contraction)
 
@@ -661,7 +661,7 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 0.641 | 0.846 | 0.749 | 45.5 | PASS |  | — (focus) | UNKNOWN |
+| `sf_additive` | yes | ok | ok | 0.415 | 0.433 | 0.421 | 44.8 | PASS |  | — (focus) | UNKNOWN |
 
 
 ### `peps3d_random_dense_2x2x2` — PEPS3D random 2x2x2 d=2: to_statevector (solo)
@@ -671,7 +671,7 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 0.313 | 0.780 | 0.518 | 45.4 | PASS |  | — (focus) | UNKNOWN |
+| `sf_additive` | yes | ok | ok | 0.213 | 0.206 | 0.208 | 44.7 | PASS |  | — (focus) | UNKNOWN |
 
 
 ### `peps3d_random_expect_z0_2x2x2` — PEPS3D random 2x2x2 d=2: <Z0> (solo)
@@ -681,7 +681,7 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 1.906 | 1.665 | 1.680 | 45.7 | PASS |  | — (focus) | UNKNOWN |
+| `sf_additive` | yes | ok | ok | 0.880 | 0.905 | 0.884 | 44.9 | PASS |  | — (focus) | UNKNOWN |
 
 
 ### `generic_peps3d_contract_2x2x2` — Generic labeled tensor-network contraction: PEPS3D 2x2x2 d=2
@@ -691,12 +691,12 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_generic` | yes | ok | ok | 0.487 | 0.486 | 0.487 | 43.6 | PASS |  | — (focus) | WIN |
-| `quimb_generic` | no | ok | ok | 0.934 | 1.335 | 1.185 | 148.6 | PASS |  | 2.07× (1.91 / 3.17) | WIN |
-| `tensornetwork` | no | ok | ok | 4.741 | 4.063 | 4.263 | 66.1 | PASS |  | 9.62× (9.62 / 10.63) | WIN |
+| `sf_generic` | yes | ok | ok | 0.407 | 0.390 | 0.390 | 42.7 | PASS |  | — (focus) | WIN |
+| `quimb_generic` | no | ok | ok | 0.491 | 0.901 | 0.596 | 147.5 | PASS |  | 1.89× (1.35 / 2.28) | WIN |
+| `tensornetwork` | no | ok | ok | 3.294 | 3.781 | 3.424 | 65.0 | PASS |  | 9.69× (9.32 / 9.69) | WIN |
 
-- vs `quimb_generic`: **WIN** — pooled speedup 2.066 >= 1.25, session medians 1.907/3.173 >= 1.0, focus/peer peak RSS ratio 0.293 <= 2.0; block speedups S1 ['1.73', '2.09'] / S2 ['4.30', '2.05']; focus/peer peak RSS median = 0.29×
-- vs `tensornetwork`: **WIN** — pooled speedup 9.624 >= 1.25, session medians 9.624/10.631 >= 1.0, focus/peer peak RSS ratio 0.659 <= 2.0; block speedups S1 ['7.61', '11.64'] / S2 ['16.63', '4.63']; focus/peer peak RSS median = 0.66×
+- vs `quimb_generic`: **WIN** — pooled speedup 1.890 >= 1.25, session medians 1.347/2.275 >= 1.0, focus/peer peak RSS ratio 0.290 <= 2.0; block speedups S1 ['0.93', '1.77'] / S2 ['2.54', '2.01']; focus/peer peak RSS median = 0.29×
+- vs `tensornetwork`: **WIN** — pooled speedup 9.687 >= 1.25, session medians 9.323/9.687 >= 1.0, focus/peer peak RSS ratio 0.657 <= 2.0; block speedups S1 ['5.66', '12.98'] / S2 ['9.66', '9.72']; focus/peer peak RSS median = 0.66×
 
 ## Family: MERA (native, solo/dense, generic contraction)
 
@@ -708,10 +708,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 1.465 | 1.470 | 1.470 | 46.8 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 4.110 | 4.856 | 4.391 | 148.8 | PASS |  | 2.89× (2.82 / 3.29) | WIN |
+| `sf_additive` | yes | ok | ok | 0.936 | 1.221 | 0.936 | 45.8 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 3.494 | 2.855 | 3.072 | 148.0 | PASS |  | 3.28× (3.73 / 2.51) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 2.890 >= 1.25, session medians 2.821/3.294 >= 1.0, focus/peer peak RSS ratio 0.314 <= 2.0; block speedups S1 ['2.92', '2.72'] / S2 ['2.86', '3.73']; focus/peer peak RSS median = 0.31×
+- vs `quimb`: **WIN** — pooled speedup 3.281 >= 1.25, session medians 3.734/2.508 >= 1.0, focus/peer peak RSS ratio 0.309 <= 2.0; block speedups S1 ['3.32', '4.14'] / S2 ['3.24', '1.78']; focus/peer peak RSS median = 0.31×
 
 ### `mera_norm_n8_d2` — MERA norm n=8 bond=2 (native RNG instances)
 
@@ -721,10 +721,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 0.185 | 0.268 | 0.185 | 46.5 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 5.084 | 3.358 | 4.764 | 149.1 | PASS |  | 28.47× (28.47 / 22.58) | WIN |
+| `sf_additive` | yes | ok | ok | 0.096 | 0.113 | 0.096 | 45.8 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 2.019 | 1.776 | 1.800 | 148.0 | PASS |  | 18.84× (21.12 / 16.14) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 28.466 >= 1.25, session medians 28.466/22.579 >= 1.0, focus/peer peak RSS ratio 0.312 <= 2.0; block speedups S1 ['23.55', '33.38'] / S2 ['40.18', '4.98']; focus/peer peak RSS median = 0.31×
+- vs `quimb`: **WIN** — pooled speedup 18.844 >= 1.25, session medians 21.118/16.139 >= 1.0, focus/peer peak RSS ratio 0.310 <= 2.0; block speedups S1 ['18.61', '23.62'] / S2 ['19.07', '13.20']; focus/peer peak RSS median = 0.31×
 
 ### `mera_expect_z0_n8_d2` — MERA <Z0> n=8 bond=2 (native RNG instances)
 
@@ -734,10 +734,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 0.189 | 0.196 | 0.191 | 46.5 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 3.888 | 4.700 | 4.515 | 150.0 | PASS |  | 20.65× (20.36 / 24.68) | WIN |
+| `sf_additive` | yes | ok | ok | 0.130 | 0.136 | 0.133 | 45.9 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 2.630 | 2.881 | 2.672 | 149.1 | PASS |  | 20.30× (20.30 / 21.14) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 20.653 >= 1.25, session medians 20.360/24.681 >= 1.0, focus/peer peak RSS ratio 0.310 <= 2.0; block speedups S1 ['21.74', '18.98'] / S2 ['29.80', '19.56']; focus/peer peak RSS median = 0.31×
+- vs `quimb`: **WIN** — pooled speedup 20.299 >= 1.25, session medians 20.299/21.144 >= 1.0, focus/peer peak RSS ratio 0.308 <= 2.0; block speedups S1 ['20.64', '19.96'] / S2 ['19.69', '22.60']; focus/peer peak RSS median = 0.31×
 
 ### `mera_dense_n16_d2` — MERA dense statevector n=16 bond=2 (native RNG instances)
 
@@ -747,10 +747,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 0.822 | 1.127 | 0.939 | 47.8 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 2.077 | 1.725 | 1.725 | 152.6 | PASS |  | 1.67× (2.57 / 1.54) | WIN |
+| `sf_additive` | yes | ok | ok | 0.788 | 1.095 | 0.918 | 46.9 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 1.519 | 1.380 | 1.396 | 151.7 | PASS |  | 1.62× (1.93 / 1.27) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 1.669 >= 1.25, session medians 2.572/1.541 >= 1.0, focus/peer peak RSS ratio 0.313 <= 2.0; block speedups S1 ['1.70', '3.44'] / S2 ['1.64', '1.44']; focus/peer peak RSS median = 0.31×
+- vs `quimb`: **WIN** — pooled speedup 1.621 >= 1.25, session medians 1.926/1.268 >= 1.0, focus/peer peak RSS ratio 0.309 <= 2.0; block speedups S1 ['1.97', '1.88'] / S2 ['1.36', '1.17']; focus/peer peak RSS median = 0.31×
 
 ### `mera_expect_z0_n16_d2` — MERA <Z0> n=16 bond=2 (native RNG instances)
 
@@ -760,10 +760,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_additive` | yes | ok | ok | 3.491 | 6.773 | 4.737 | 49.9 | PASS |  | — (focus) | WIN |
-| `quimb` | no | ok | ok | 8.459 | 11.409 | 9.393 | 154.6 | PASS |  | 1.98× (2.60 / 1.74) | WIN |
+| `sf_additive` | yes | ok | ok | 3.867 | 4.227 | 3.872 | 48.9 | PASS |  | — (focus) | WIN |
+| `quimb` | no | ok | ok | 7.121 | 7.287 | 7.259 | 153.5 | PASS |  | 2.12× (2.13 / 2.07) | WIN |
 
-- vs `quimb`: **WIN** — pooled speedup 1.984 >= 1.25, session medians 2.595/1.742 >= 1.0, focus/peer peak RSS ratio 0.323 <= 2.0; block speedups S1 ['3.18', '2.01'] / S2 ['1.96', '1.53']; focus/peer peak RSS median = 0.32×
+- vs `quimb`: **WIN** — pooled speedup 2.118 >= 1.25, session medians 2.126/2.067 >= 1.0, focus/peer peak RSS ratio 0.319 <= 2.0; block speedups S1 ['2.92', '1.33'] / S2 ['2.91', '1.23']; focus/peer peak RSS median = 0.32×
 
 ### `generic_mera_contract_n8` — Generic labeled tensor-network contraction: MERA n=8 d=2
 
@@ -772,12 +772,12 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_generic` | yes | ok | ok | 0.537 | 0.650 | 0.602 | 43.5 | PASS |  | — (focus) | WIN |
-| `quimb_generic` | no | ok | ok | 1.134 | 1.360 | 1.187 | 148.6 | PASS |  | 2.09× (2.13 / 2.09) | WIN |
-| `tensornetwork` | no | ok | ok | 2.722 | 3.164 | 2.975 | 65.7 | PASS |  | 5.09× (5.09 / 4.91) | WIN |
+| `sf_generic` | yes | ok | ok | 0.329 | 0.404 | 0.354 | 42.7 | PASS |  | — (focus) | WIN |
+| `quimb_generic` | no | ok | ok | 0.679 | 0.701 | 0.701 | 147.7 | PASS |  | 1.87× (2.07 / 1.74) | WIN |
+| `tensornetwork` | no | ok | ok | 1.625 | 1.814 | 1.652 | 64.9 | PASS |  | 4.75× (4.94 / 4.48) | WIN |
 
-- vs `quimb_generic`: **WIN** — pooled speedup 2.086 >= 1.25, session medians 2.135/2.086 >= 1.0, focus/peer peak RSS ratio 0.293 <= 2.0; block speedups S1 ['2.33', '1.94'] / S2 ['2.00', '2.17']; focus/peer peak RSS median = 0.29×
-- vs `tensornetwork`: **WIN** — pooled speedup 5.087 >= 1.25, session medians 5.087/4.910 >= 1.0, focus/peer peak RSS ratio 0.663 <= 2.0; block speedups S1 ['5.25', '4.92'] / S2 ['5.52', '4.30']; focus/peer peak RSS median = 0.66×
+- vs `quimb_generic`: **WIN** — pooled speedup 1.866 >= 1.25, session medians 2.070/1.744 >= 1.0, focus/peer peak RSS ratio 0.289 <= 2.0; block speedups S1 ['2.27', '1.87'] / S2 ['1.86', '1.62']; focus/peer peak RSS median = 0.29×
+- vs `tensornetwork`: **WIN** — pooled speedup 4.747 >= 1.25, session medians 4.939/4.481 >= 1.0, focus/peer peak RSS ratio 0.658 <= 2.0; block speedups S1 ['4.94', '4.94'] / S2 ['4.41', '4.56']; focus/peer peak RSS median = 0.66×
 
 ## Family: Mid-circuit measurement / feed-forward
 
@@ -789,14 +789,14 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 2.339 | 3.182 | 2.552 | 42.6 | PASS |  | — (focus) | WIN |
-| `aer` | no | ok | ok | 129.236 | 205.617 | 151.309 | 72.8 | PASS |  | 68.04× (61.83 / 70.53) | WIN |
-| `pennylane` | no | ok | ok | 448.953 | 588.060 | 519.234 | 331.7 | PASS |  | 216.83× (216.83 / 216.30) | WIN |
-| `cirq` | no | ok | ok | 234.598 | 292.678 | 262.049 | 198.8 | PASS |  | 108.44× (114.97 / 106.57) | WIN |
+| `sf_core` | yes | ok | ok | 1.434 | 2.197 | 1.797 | 41.7 | PASS |  | — (focus) | WIN |
+| `aer` | no | ok | ok | 97.970 | 149.503 | 125.781 | 72.4 | PASS |  | 68.38× (68.38 / 68.27) | WIN |
+| `pennylane` | no | ok | ok | 337.489 | 540.415 | 429.274 | 330.2 | PASS |  | 242.46× (235.60 / 245.88) | WIN |
+| `cirq` | no | ok | ok | 168.860 | 271.964 | 217.040 | 198.2 | PASS |  | 122.88× (118.22 / 124.02) | WIN |
 
-- vs `aer`: **WIN** — pooled speedup 68.037 >= 1.25, session medians 61.825/70.532 >= 1.0, focus/peer peak RSS ratio 0.585 <= 2.0; block speedups S1 ['80.90', '42.76'] / S2 ['85.88', '55.18']; focus/peer peak RSS median = 0.59×
-- vs `pennylane`: **WIN** — pooled speedup 216.833 >= 1.25, session medians 216.833/216.302 >= 1.0, focus/peer peak RSS ratio 0.128 <= 2.0; block speedups S1 ['289.05', '144.62'] / S2 ['298.10', '134.50']; focus/peer peak RSS median = 0.13×
-- vs `cirq`: **WIN** — pooled speedup 108.438 >= 1.25, session medians 114.968/106.570 >= 1.0, focus/peer peak RSS ratio 0.214 <= 2.0; block speedups S1 ['157.52', '72.41'] / S2 ['144.46', '68.68']; focus/peer peak RSS median = 0.21×
+- vs `aer`: **WIN** — pooled speedup 68.381 >= 1.25, session medians 68.381/68.265 >= 1.0, focus/peer peak RSS ratio 0.576 <= 2.0; block speedups S1 ['69.54', '67.22'] / S2 ['72.07', '64.46']; focus/peer peak RSS median = 0.58×
+- vs `pennylane`: **WIN** — pooled speedup 242.462 >= 1.25, session medians 235.597/245.885 >= 1.0, focus/peer peak RSS ratio 0.126 <= 2.0; block speedups S1 ['240.15', '231.04'] / S2 ['244.77', '247.00']; focus/peer peak RSS median = 0.13×
+- vs `cirq`: **WIN** — pooled speedup 122.880 >= 1.25, session medians 118.222/124.020 >= 1.0, focus/peer peak RSS ratio 0.211 <= 2.0; block speedups S1 ['125.89', '110.55'] / S2 ['128.17', '119.87']; focus/peer peak RSS median = 0.21×
 
 ### `mcm_repcode_d3` — MCM repetition code d=3, 4 error patterns, 50 shots each
 
@@ -806,14 +806,14 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 7.683 | 8.484 | 7.950 | 42.9 | PASS |  | — (focus) | WIN |
-| `aer` | no | ok | ok | 426.478 | 469.662 | 469.662 | 73.5 | PASS |  | 55.04× (55.04 / 56.26) | WIN |
-| `pennylane` | no | ok | ok | 1511.157 | 1622.496 | 1582.830 | 331.2 | PASS |  | 197.68× (197.68 / 194.02) | WIN |
-| `cirq` | no | ok | ok | 823.615 | 1157.160 | 945.085 | 199.3 | PASS |  | 114.25× (107.98 / 139.52) | WIN |
+| `sf_core` | yes | ok | ok | 5.042 | 4.981 | 5.042 | 41.7 | PASS |  | — (focus) | WIN |
+| `aer` | no | ok | ok | 291.544 | 288.345 | 290.833 | 72.7 | PASS |  | 57.87× (57.87 / 58.00) | WIN |
+| `pennylane` | no | ok | ok | 1001.390 | 1004.792 | 1002.848 | 330.4 | PASS |  | 198.81× (198.81 / 202.36) | WIN |
+| `cirq` | no | ok | ok | 687.481 | 681.222 | 684.843 | 198.4 | PASS |  | 136.49× (136.49 / 137.20) | WIN |
 
-- vs `aer`: **WIN** — pooled speedup 55.037 >= 1.25, session medians 55.037/56.260 >= 1.0, focus/peer peak RSS ratio 0.584 <= 2.0; block speedups S1 ['60.26', '49.81'] / S2 ['48.30', '64.22']; focus/peer peak RSS median = 0.58×
-- vs `pennylane`: **WIN** — pooled speedup 197.680 >= 1.25, session medians 197.680/194.018 >= 1.0, focus/peer peak RSS ratio 0.130 <= 2.0; block speedups S1 ['186.75', '208.61'] / S2 ['169.50', '218.54']; focus/peer peak RSS median = 0.13×
-- vs `cirq`: **WIN** — pooled speedup 114.253 >= 1.25, session medians 107.978/139.515 >= 1.0, focus/peer peak RSS ratio 0.215 <= 2.0; block speedups S1 ['99.40', '116.56'] / S2 ['111.95', '167.09']; focus/peer peak RSS median = 0.22×
+- vs `aer`: **WIN** — pooled speedup 57.869 >= 1.25, session medians 57.869/57.997 >= 1.0, focus/peer peak RSS ratio 0.575 <= 2.0; block speedups S1 ['56.08', '59.65'] / S2 ['55.80', '60.19']; focus/peer peak RSS median = 0.57×
+- vs `pennylane`: **WIN** — pooled speedup 198.812 >= 1.25, session medians 198.812/202.356 >= 1.0, focus/peer peak RSS ratio 0.126 <= 2.0; block speedups S1 ['190.99', '206.63'] / S2 ['189.51', '215.20']; focus/peer peak RSS median = 0.13×
+- vs `cirq`: **WIN** — pooled speedup 136.489 >= 1.25, session medians 136.489/137.199 >= 1.0, focus/peer peak RSS ratio 0.210 <= 2.0; block speedups S1 ['131.13', '141.85'] / S2 ['128.35', '146.05']; focus/peer peak RSS median = 0.21×
 
 ### `mcm_mbqc_n17` — MCM one-way MBQC wire N=17, 50 shots
 
@@ -822,14 +822,14 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 130.234 | 149.317 | 132.269 | 46.9 | PASS |  | — (focus) | WIN |
-| `aer` | no | ok | ok | 6037.638 | 8239.410 | 6491.753 | 75.5 | PASS |  | 52.62× (46.75 / 54.85) | WIN |
-| `pennylane` | no | ok | ok | 12768.456 | 17024.353 | 13871.028 | 339.1 | PASS |  | 107.64× (98.49 / 114.73) | WIN |
-| `cirq` | no | ok | ok | 690.762 | 896.850 | 771.926 | 204.4 | PASS |  | 5.33× (5.33 / 6.22) | WIN |
+| `sf_core` | yes | ok | ok | 88.418 | 79.305 | 81.066 | 46.0 | PASS |  | — (focus) | WIN |
+| `aer` | no | ok | ok | 4669.278 | 4544.837 | 4592.475 | 74.7 | PASS |  | 56.15× (52.97 / 57.31) | WIN |
+| `pennylane` | no | ok | ok | 9663.461 | 10035.831 | 10035.831 | 338.4 | PASS |  | 118.12× (109.26 / 126.55) | WIN |
+| `cirq` | no | ok | ok | 489.007 | 483.188 | 483.188 | 203.9 | PASS |  | 5.93× (5.55 / 6.09) | WIN |
 
-- vs `aer`: **WIN** — pooled speedup 52.620 >= 1.25, session medians 46.751/54.848 >= 1.0, focus/peer peak RSS ratio 0.621 <= 2.0; block speedups S1 ['41.04', '52.47'] / S2 ['56.92', '52.77']; focus/peer peak RSS median = 0.62×
-- vs `pennylane`: **WIN** — pooled speedup 107.643 >= 1.25, session medians 98.490/114.731 >= 1.0, focus/peer peak RSS ratio 0.138 <= 2.0; block speedups S1 ['91.95', '105.03'] / S2 ['110.26', '119.21']; focus/peer peak RSS median = 0.14×
-- vs `cirq`: **WIN** — pooled speedup 5.326 >= 1.25, session medians 5.326/6.219 >= 1.0, focus/peer peak RSS ratio 0.229 <= 2.0; block speedups S1 ['5.01', '5.64'] / S2 ['4.89', '7.55']; focus/peer peak RSS median = 0.23×
+- vs `aer`: **WIN** — pooled speedup 56.145 >= 1.25, session medians 52.972/57.308 >= 1.0, focus/peer peak RSS ratio 0.617 <= 2.0; block speedups S1 ['55.51', '50.43'] / S2 ['57.84', '56.78']; focus/peer peak RSS median = 0.62×
+- vs `pennylane`: **WIN** — pooled speedup 118.118 >= 1.25, session medians 109.255/126.547 >= 1.0, focus/peer peak RSS ratio 0.136 <= 2.0; block speedups S1 ['108.67', '109.84'] / S2 ['126.70', '126.40']; focus/peer peak RSS median = 0.14×
+- vs `cirq`: **WIN** — pooled speedup 5.929 >= 1.25, session medians 5.546/6.093 >= 1.0, focus/peer peak RSS ratio 0.226 <= 2.0; block speedups S1 ['5.78', '5.31'] / S2 ['6.11', '6.08']; focus/peer peak RSS median = 0.23×
 
 ### `mcm_teleport_mps_n120_m40` — MCM teleportation chain m=40 (n=120), MPS bond 64, 64 shots
 
@@ -839,10 +839,10 @@ Speedup× is `peer_time / focus_time` from paired block medians (>1 means Superf
 
 | Engine | Focus | S1 status | S2 status | S1 median (ms) | S2 median (ms) | Pooled median (ms) | Peak RSS median (MB) | Correctness | Target | Pooled speedup vs focus (S1 / S2) | Peer verdict |
 |---|---|---|---|---:|---:|---:|---:|---|---|---:|---|
-| `sf_core` | yes | ok | ok | 33.086 | 37.111 | 35.357 | 43.2 | PASS |  | — (focus) | WIN |
-| `aer` | no | ok | ok | 153.869 | 184.066 | 172.946 | 78.2 | PASS |  | 4.96× (4.66 / 4.96) | WIN |
+| `sf_core` | yes | ok | ok | 25.069 | 24.875 | 24.943 | 42.3 | PASS |  | — (focus) | WIN |
+| `aer` | no | ok | ok | 117.172 | 113.367 | 114.830 | 77.1 | PASS |  | 4.63× (4.68 / 4.56) | WIN |
 
-- vs `aer`: **WIN** — pooled speedup 4.960 >= 1.25, session medians 4.658/4.960 >= 1.0, focus/peer peak RSS ratio 0.552 <= 2.0; block speedups S1 ['5.04', '4.27'] / S2 ['5.00', '4.92']; focus/peer peak RSS median = 0.55×
+- vs `aer`: **WIN** — pooled speedup 4.632 >= 1.25, session medians 4.679/4.564 >= 1.0, focus/peer peak RSS ratio 0.548 <= 2.0; block speedups S1 ['4.55', '4.81'] / S2 ['4.41', '4.72']; focus/peer peak RSS median = 0.55×
 
 ## Accuracy targets and time-to-target
 
@@ -852,115 +852,115 @@ Bond-cap sweep rows (`kind=accuracy_sweep`) characterize accuracy at intermediat
 
 | Row | Engine | Metric value | Target | Both sessions ok | Pooled median (ms) |
 |---|---|---:|---|---|---:|
-| `mps_qft_n50` | `sf_core` | 0 | PASS | yes | 8.000 |
-| `mps_qft_n50` | `aer` | -3.69779e-32 | PASS | yes | 103.174 |
-| `mps_qft_n100` | `sf_core` | 0 | PASS | yes | 34.554 |
-| `mps_qft_n100` | `aer` | -1.47911e-31 | PASS | yes | 425.454 |
-| `mps_qft_n200` | `sf_core` | 0 | PASS | yes | 143.482 |
-| `mps_qft_n200` | `aer` | -1.72563e-31 | PASS | yes | 1906.789 |
+| `mps_qft_n50` | `sf_core` | 0 | PASS | yes | 6.767 |
+| `mps_qft_n50` | `aer` | -3.69779e-32 | PASS | yes | 93.522 |
+| `mps_qft_n100` | `sf_core` | 0 | PASS | yes | 29.048 |
+| `mps_qft_n100` | `aer` | -1.47911e-31 | PASS | yes | 373.090 |
+| `mps_qft_n200` | `sf_core` | 0 | PASS | yes | 121.041 |
+| `mps_qft_n200` | `aer` | -1.72563e-31 | PASS | yes | 1549.732 |
 
 First passing row per engine (time-to-target):
 
 | Engine | First passing row | Metric value | Pooled median (ms) |
 |---|---|---:|---:|
-| `sf_core` | `mps_qft_n50` | 0 | 8.000 |
-| `aer` | `mps_qft_n50` | -3.69779e-32 | 103.174 |
+| `sf_core` | `mps_qft_n50` | 0 | 6.767 |
+| `aer` | `mps_qft_n50` | -3.69779e-32 | 93.522 |
 
 ### Group `mps/mps_bond_tvd` — target: `tvd` le 0.001
 
 | Row | Engine | Metric value | Target | Both sessions ok | Pooled median (ms) |
 |---|---|---:|---|---|---:|
-| `mps_bond_tvd_n16_chi2` | `sf_core` | 0.0407689 | FAIL | yes | 6.729 |
-| `mps_bond_tvd_n16_chi2` | `sf_additive` | 0.0407689 | FAIL | yes | 18.312 |
-| `mps_bond_tvd_n16_chi2` | `aer` | 0.0407567 | FAIL | yes | 87.387 |
-| `mps_bond_tvd_n16_chi2` | `quimb` | 0.0407689 | FAIL | yes | 48.738 |
-| `mps_bond_tvd_n16_chi2` | `tenpy` | 0.0407663 | FAIL | yes | 294.923 |
-| `mps_bond_tvd_n16_chi2` | `itensor` | 0.0407689 | FAIL | yes | 60.472 |
-| `mps_bond_tvd_n16_chi4` | `sf_core` | 1.08837e-15 | PASS | yes | 7.848 |
-| `mps_bond_tvd_n16_chi4` | `sf_additive` | 1.13677e-15 | PASS | yes | 9.465 |
-| `mps_bond_tvd_n16_chi4` | `aer` | 4.86382e-11 | PASS | yes | 75.294 |
-| `mps_bond_tvd_n16_chi4` | `quimb` | 1.09694e-15 | PASS | yes | 45.289 |
-| `mps_bond_tvd_n16_chi4` | `tenpy` | 1.0557e-15 | PASS | yes | 297.120 |
-| `mps_bond_tvd_n16_chi4` | `itensor` | 1.08229e-15 | PASS | yes | 50.860 |
-| `mps_bond_tvd_n16_chi8` | `sf_core` | 1.08837e-15 | PASS | yes | 10.231 |
-| `mps_bond_tvd_n16_chi8` | `sf_additive` | 9.5127e-16 | PASS | yes | 13.022 |
-| `mps_bond_tvd_n16_chi8` | `aer` | 4.86382e-11 | PASS | yes | 101.077 |
-| `mps_bond_tvd_n16_chi8` | `quimb` | 9.5532e-16 | PASS | yes | 54.127 |
-| `mps_bond_tvd_n16_chi8` | `tenpy` | 1.0557e-15 | PASS | yes | 312.853 |
-| `mps_bond_tvd_n16_chi8` | `itensor` | 1.08229e-15 | PASS | yes | 48.822 |
+| `mps_bond_tvd_n16_chi2` | `sf_core` | 0.0407689 | FAIL | yes | 4.816 |
+| `mps_bond_tvd_n16_chi2` | `sf_additive` | 0.0407689 | FAIL | yes | 8.414 |
+| `mps_bond_tvd_n16_chi2` | `aer` | 0.0407567 | FAIL | yes | 54.626 |
+| `mps_bond_tvd_n16_chi2` | `quimb` | 0.0407689 | FAIL | yes | 29.585 |
+| `mps_bond_tvd_n16_chi2` | `tenpy` | 0.0407663 | FAIL | yes | 177.576 |
+| `mps_bond_tvd_n16_chi2` | `itensor` | 0.0407689 | FAIL | yes | 28.282 |
+| `mps_bond_tvd_n16_chi4` | `sf_core` | 1.08897e-15 | PASS | yes | 5.682 |
+| `mps_bond_tvd_n16_chi4` | `sf_additive` | 1.13653e-15 | PASS | yes | 8.017 |
+| `mps_bond_tvd_n16_chi4` | `aer` | 4.86382e-11 | PASS | yes | 54.130 |
+| `mps_bond_tvd_n16_chi4` | `quimb` | 1.09396e-15 | PASS | yes | 31.086 |
+| `mps_bond_tvd_n16_chi4` | `tenpy` | 1.04986e-15 | PASS | yes | 177.451 |
+| `mps_bond_tvd_n16_chi4` | `itensor` | 1.08408e-15 | PASS | yes | 28.070 |
+| `mps_bond_tvd_n16_chi8` | `sf_core` | 1.08897e-15 | PASS | yes | 5.827 |
+| `mps_bond_tvd_n16_chi8` | `sf_additive` | 9.54036e-16 | PASS | yes | 6.903 |
+| `mps_bond_tvd_n16_chi8` | `aer` | 4.86382e-11 | PASS | yes | 56.468 |
+| `mps_bond_tvd_n16_chi8` | `quimb` | 9.4168e-16 | PASS | yes | 30.945 |
+| `mps_bond_tvd_n16_chi8` | `tenpy` | 1.04986e-15 | PASS | yes | 174.101 |
+| `mps_bond_tvd_n16_chi8` | `itensor` | 1.08408e-15 | PASS | yes | 27.580 |
 
 First passing row per engine (time-to-target):
 
 | Engine | First passing row | Metric value | Pooled median (ms) |
 |---|---|---:|---:|
-| `sf_core` | `mps_bond_tvd_n16_chi4` | 1.08837e-15 | 7.848 |
-| `sf_additive` | `mps_bond_tvd_n16_chi4` | 1.13677e-15 | 9.465 |
-| `aer` | `mps_bond_tvd_n16_chi4` | 4.86382e-11 | 75.294 |
-| `quimb` | `mps_bond_tvd_n16_chi4` | 1.09694e-15 | 45.289 |
-| `tenpy` | `mps_bond_tvd_n16_chi4` | 1.0557e-15 | 297.120 |
-| `itensor` | `mps_bond_tvd_n16_chi4` | 1.08229e-15 | 50.860 |
+| `sf_core` | `mps_bond_tvd_n16_chi4` | 1.08897e-15 | 5.682 |
+| `sf_additive` | `mps_bond_tvd_n16_chi4` | 1.13653e-15 | 8.017 |
+| `aer` | `mps_bond_tvd_n16_chi4` | 4.86382e-11 | 54.130 |
+| `quimb` | `mps_bond_tvd_n16_chi4` | 1.09396e-15 | 31.086 |
+| `tenpy` | `mps_bond_tvd_n16_chi4` | 1.04986e-15 | 177.451 |
+| `itensor` | `mps_bond_tvd_n16_chi4` | 1.08408e-15 | 28.070 |
 
-### Group `mps/mps_bond_expectation` — target: `zz` abs_diff_le 1e-06 (ref 0.13336252323098585)
+### Group `mps/mps_bond_expectation` — target: `zz` abs_diff_le 1e-06 (ref 0.1333625232309793)
 
 | Row | Engine | Metric value | Target | Both sessions ok | Pooled median (ms) |
 |---|---|---:|---|---|---:|
-| `mps_bond_exp_n200_chi8` | `sf_core` | 0.132839 | FAIL | yes | 102.738 |
-| `mps_bond_exp_n200_chi8` | `aer` | 0.133375 | FAIL | yes | 158.171 |
-| `mps_bond_exp_n200_chi8` | `itensor` | 0.133374 | FAIL | yes | 2088.123 |
-| `mps_bond_exp_n200_chi16` | `sf_core` | 0.133362 | PASS | yes | 319.314 |
-| `mps_bond_exp_n200_chi16` | `aer` | 0.133363 | PASS | yes | 335.730 |
-| `mps_bond_exp_n200_chi16` | `itensor` | 0.133363 | PASS | yes | 2814.493 |
-| `mps_bond_exp_n200_chi32` | `sf_core` | 0.133363 | PASS | yes | 818.449 |
-| `mps_bond_exp_n200_chi32` | `aer` | 0.133363 | PASS | yes | 690.527 |
-| `mps_bond_exp_n200_chi32` | `itensor` | 0.133363 | PASS | yes | 3485.478 |
-| `mps_bond_exp_n200_chi64` | `sf_core` | 0.133363 | PASS | yes | 778.570 |
-| `mps_bond_exp_n200_chi64` | `aer` | 0.133363 | PASS | yes | 681.078 |
-| `mps_bond_exp_n200_chi64` | `itensor` | 0.133363 | PASS | yes | 3298.777 |
+| `mps_bond_exp_n200_chi8` | `sf_core` | 0.132839 | FAIL | yes | 81.513 |
+| `mps_bond_exp_n200_chi8` | `aer` | 0.133375 | FAIL | yes | 126.983 |
+| `mps_bond_exp_n200_chi8` | `itensor` | 0.133374 | FAIL | yes | 1539.159 |
+| `mps_bond_exp_n200_chi16` | `sf_core` | 0.133362 | PASS | yes | 246.703 |
+| `mps_bond_exp_n200_chi16` | `aer` | 0.133363 | PASS | yes | 254.153 |
+| `mps_bond_exp_n200_chi16` | `itensor` | 0.133363 | PASS | yes | 1813.157 |
+| `mps_bond_exp_n200_chi32` | `sf_core` | 0.133363 | PASS | yes | 592.290 |
+| `mps_bond_exp_n200_chi32` | `aer` | 0.133363 | PASS | yes | 441.593 |
+| `mps_bond_exp_n200_chi32` | `itensor` | 0.133363 | PASS | yes | 2079.710 |
+| `mps_bond_exp_n200_chi64` | `sf_core` | 0.133363 | PASS | yes | 560.349 |
+| `mps_bond_exp_n200_chi64` | `aer` | 0.133363 | PASS | yes | 446.371 |
+| `mps_bond_exp_n200_chi64` | `itensor` | 0.133363 | PASS | yes | 2161.788 |
 
 First passing row per engine (time-to-target):
 
 | Engine | First passing row | Metric value | Pooled median (ms) |
 |---|---|---:|---:|
-| `sf_core` | `mps_bond_exp_n200_chi16` | 0.133362 | 319.314 |
-| `aer` | `mps_bond_exp_n200_chi16` | 0.133363 | 335.730 |
-| `itensor` | `mps_bond_exp_n200_chi16` | 0.133363 | 2814.493 |
+| `sf_core` | `mps_bond_exp_n200_chi16` | 0.133362 | 246.703 |
+| `aer` | `mps_bond_exp_n200_chi16` | 0.133363 | 254.153 |
+| `itensor` | `mps_bond_exp_n200_chi16` | 0.133363 | 1813.157 |
 
 ### Group `peps2d/peps_circuit` — target: `tvd` le 0.001
 
 | Row | Engine | Metric value | Target | Both sessions ok | Pooled median (ms) |
 |---|---|---:|---|---|---:|
-| `peps2d_circuit_3x3_l4_chi2` | `sf_additive` | 0.166773 | FAIL | yes | 9.021 |
-| `peps2d_circuit_3x3_l4_chi2` | `quimb` | 0.0778754 | FAIL | yes | 28.509 |
-| `peps2d_circuit_3x3_l4_chi4` | `sf_additive` | 3.02772e-15 | PASS | yes | 11.781 |
-| `peps2d_circuit_3x3_l4_chi4` | `quimb` | 4.66892e-15 | PASS | yes | 34.106 |
-| `peps2d_circuit_3x3_l4_chi8` | `sf_additive` | 3.02772e-15 | PASS | yes | 12.415 |
-| `peps2d_circuit_3x3_l4_chi8` | `quimb` | 4.66892e-15 | PASS | yes | 31.159 |
-| `peps2d_circuit_4x4_l3_chi8` | `sf_additive` | 1.08241e-15 | PASS | yes | 21.846 |
-| `peps2d_circuit_4x4_l3_chi8` | `quimb` | 1.13806e-15 | PASS | yes | 53.783 |
+| `peps2d_circuit_3x3_l4_chi2` | `sf_additive` | 0.166773 | FAIL | yes | 5.538 |
+| `peps2d_circuit_3x3_l4_chi2` | `quimb` | 0.0778754 | FAIL | yes | 20.116 |
+| `peps2d_circuit_3x3_l4_chi4` | `sf_additive` | 3.02772e-15 | PASS | yes | 6.729 |
+| `peps2d_circuit_3x3_l4_chi4` | `quimb` | 4.66892e-15 | PASS | yes | 20.164 |
+| `peps2d_circuit_3x3_l4_chi8` | `sf_additive` | 3.02772e-15 | PASS | yes | 6.837 |
+| `peps2d_circuit_3x3_l4_chi8` | `quimb` | 4.66892e-15 | PASS | yes | 20.668 |
+| `peps2d_circuit_4x4_l3_chi8` | `sf_additive` | 1.07381e-15 | PASS | yes | 12.297 |
+| `peps2d_circuit_4x4_l3_chi8` | `quimb` | 1.13677e-15 | PASS | yes | 36.815 |
 
 First passing row per engine (time-to-target):
 
 | Engine | First passing row | Metric value | Pooled median (ms) |
 |---|---|---:|---:|
-| `sf_additive` | `peps2d_circuit_3x3_l4_chi4` | 3.02772e-15 | 11.781 |
-| `quimb` | `peps2d_circuit_3x3_l4_chi4` | 4.66892e-15 | 34.106 |
+| `sf_additive` | `peps2d_circuit_3x3_l4_chi4` | 3.02772e-15 | 6.729 |
+| `quimb` | `peps2d_circuit_3x3_l4_chi4` | 4.66892e-15 | 20.164 |
 
 ## Generic labeled contraction lane
 
 | Row | Network | Focus | Focus pooled median (ms) | Peer speedups | Verdict |
 |---|---|---|---:|---|---|
-| `generic_ttn_contract_n12` | ttn/generic_ttn12 | `sf_generic` | 0.894 | `quimb_generic` 2.77× (WIN); `tensornetwork` 4.38× (WIN) | **WIN** |
-| `generic_peps_contract_3x3` | peps2d/generic_peps3x3 | `sf_generic` | 0.497 | `quimb_generic` 1.65× (WIN); `tensornetwork` 4.94× (WIN) | **WIN** |
-| `generic_peps3d_contract_2x2x2` | peps3d/generic_peps3d | `sf_generic` | 0.487 | `quimb_generic` 2.07× (WIN); `tensornetwork` 9.62× (WIN) | **WIN** |
-| `generic_mera_contract_n8` | mera/generic_mera8 | `sf_generic` | 0.602 | `quimb_generic` 2.09× (WIN); `tensornetwork` 5.09× (WIN) | **WIN** |
+| `generic_ttn_contract_n12` | ttn/generic_ttn12 | `sf_generic` | 0.507 | `quimb_generic` 1.86× (WIN); `tensornetwork` 4.27× (WIN) | **WIN** |
+| `generic_peps_contract_3x3` | peps2d/generic_peps3x3 | `sf_generic` | 0.310 | `quimb_generic` 2.19× (WIN); `tensornetwork` 4.26× (WIN) | **WIN** |
+| `generic_peps3d_contract_2x2x2` | peps3d/generic_peps3d | `sf_generic` | 0.390 | `quimb_generic` 1.89× (WIN); `tensornetwork` 9.69× (WIN) | **WIN** |
+| `generic_mera_contract_n8` | mera/generic_mera8 | `sf_generic` | 0.354 | `quimb_generic` 1.87× (WIN); `tensornetwork` 4.75× (WIN) | **WIN** |
 
 ## Solo measurements (not wins)
 
 | Row | Focus | Pooled median (ms) | Peak RSS median (MB) | Correctness | Note |
 |---|---|---:|---:|---|---|
-| `peps3d_random_norm_2x2x2` | `sf_additive` | 0.749 | 45.5 | PASS | Only Superfermion offers a native PEPS3D class in this matrix; no peer engine to compare. |
-| `peps3d_random_dense_2x2x2` | `sf_additive` | 0.518 | 45.4 | PASS |  |
-| `peps3d_random_expect_z0_2x2x2` | `sf_additive` | 1.680 | 45.7 | PASS |  |
+| `peps3d_random_norm_2x2x2` | `sf_additive` | 0.421 | 44.8 | PASS | Only Superfermion offers a native PEPS3D class in this matrix; no peer engine to compare. |
+| `peps3d_random_dense_2x2x2` | `sf_additive` | 0.208 | 44.7 | PASS |  |
+| `peps3d_random_expect_z0_2x2x2` | `sf_additive` | 0.884 | 44.9 | PASS |  |
 
 Solo rows have no peer engine in this matrix and are reported as `UNKNOWN`, never as wins.
 
@@ -1000,7 +1000,7 @@ Pre-registered scope exclusions / not-measured notes:
 ## Reproduction
 
 ```powershell
-cd c:\Users\ASUS\OneDrive\Desktop\sfdocs\superfermion\benchmarks\tensor_networks_head_to_head
+cd <path-to-superfermion-repo>\benchmarks\tensor_networks_head_to_head
 D:\sf_bench_venv\Scripts\python.exe prepare_inputs.py
 D:\sf_bench_venv\Scripts\python.exe run_head_to_head.py --session all
 D:\sf_bench_venv\Scripts\python.exe report.py
