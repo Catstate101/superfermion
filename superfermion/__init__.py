@@ -28,6 +28,7 @@ Application modules (importable but not promoted to ``sf.*``):
     superfermion.noise        — noise models
     superfermion.pulse        — pulse-level control
     superfermion.viz          — circuit visualization
+    superfermion.fastvqc      — exact number-conserving XXZ VQC solver
 """
 
 __version__ = "0.1.32"
