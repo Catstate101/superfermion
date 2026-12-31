@@ -160,6 +160,30 @@ def benchmark_decode(decode_fn, syndromes: np.ndarray, repeats: int, warmup: int
     return output, times_ms
 
 
+def benchmark_build_interleaved(factories, repeats: int, warmup: int = 1):
+    """Time fresh constructor calls round-robin after warm-up."""
+    names = list(factories)
+    if not names:
+        return {}
+    for _ in range(max(0, int(warmup))):
+        for name in names:
+            factories[name]()
+    times_ms = {name: [] for name in names}
+    last = {}
+    for repeat in range(max(1, int(repeats))):
+        offset = repeat % len(names)
+        order = names[offset:] + names[:offset]
+        for name in order:
+            t0 = time.perf_counter()
+            obj = factories[name]()
+            times_ms[name].append((time.perf_counter() - t0) * 1000.0)
+            last[name] = obj
+    return {
+        name: (last[name], summarize_times(times_ms[name], 0))
+        for name in names
+    }
+
+
 def accuracy_status(sf_only: int, pm_only: int, p_value: float) -> str:
     if sf_only == 0 and pm_only == 0:
         return "parity"
@@ -261,14 +285,22 @@ def run_weighted_head_to_head(cfg) -> dict:
         lz = np.zeros(n_data, dtype=np.uint8)
         lz[lz_support] = 1
 
-        t0 = time.perf_counter()
-        mwpm = MWPMDecoder(n_data, z_checks, weights=weights)
-        sf_build_ms = (time.perf_counter() - t0) * 1000.0
-        t0 = time.perf_counter()
-        pm = pymatching.Matching.from_check_matrix(
-            hz, weights=weights, faults_matrix=lz.reshape(1, -1)
+        built = benchmark_build_interleaved(
+            {
+                "sf": lambda: MWPMDecoder(
+                    n_data, z_checks, weights=weights
+                ),
+                "pymatching": lambda: pymatching.Matching.from_check_matrix(
+                    hz, weights=weights, faults_matrix=lz.reshape(1, -1)
+                ),
+            },
+            cfg.build_repeats,
+            cfg.build_warmup,
         )
-        pm_build_ms = (time.perf_counter() - t0) * 1000.0
+        mwpm, sf_build = built["sf"]
+        pm, pm_build = built["pymatching"]
+        sf_build_ms = sf_build["median_ms"]
+        pm_build_ms = pm_build["median_ms"]
 
         sf_corr, sf_times = benchmark_decode(
             mwpm.decode_batch_dense, syndromes, cfg.repeats, cfg.warmup
@@ -319,6 +351,7 @@ def run_weighted_head_to_head(cfg) -> dict:
                     - int(sf_info.get("native_decoded") or 0),
                     "timing": sf_timing,
                     "build_ms": sf_build_ms,
+                    "build_timing": sf_build,
                 },
                 "pymatching_weighted": {
                     "failures": pm_failures,
@@ -326,6 +359,7 @@ def run_weighted_head_to_head(cfg) -> dict:
                     "wilson_95": wilson_interval(pm_failures, shots),
                     "timing": pm_timing,
                     "build_ms": pm_build_ms,
+                    "build_timing": pm_build,
                 },
             },
             "comparison": {
@@ -358,6 +392,8 @@ def run_weighted_head_to_head(cfg) -> dict:
             "heterogeneous per-qubit error probabilities "
             "p_q = 0.01 + 0.06 * U(0, 1); edge weights ln((1 - p_q) / p_q)"
         ),
+        "build_repeats": cfg.build_repeats,
+        "build_warmup": cfg.build_warmup,
         "rows": rows,
     }
 
@@ -403,12 +439,22 @@ def run_circuit_level(cfg) -> dict:
                 **noise,
             )
             dem = circuit.detector_error_model(decompose_errors=True)
-            t0 = time.perf_counter()
-            sf = DetectorErrorModelDecoder(dem)
-            sf_build_ms = (time.perf_counter() - t0) * 1000.0
-            t0 = time.perf_counter()
-            pm = pymatching.Matching.from_detector_error_model(dem)
-            pm_build_ms = (time.perf_counter() - t0) * 1000.0
+            built = benchmark_build_interleaved(
+                {
+                    "sf": lambda: DetectorErrorModelDecoder(dem),
+                    "pymatching": (
+                        lambda: pymatching.Matching.from_detector_error_model(
+                            dem
+                        )
+                    ),
+                },
+                cfg.build_repeats,
+                cfg.build_warmup,
+            )
+            sf, sf_build = built["sf"]
+            pm, pm_build = built["pymatching"]
+            sf_build_ms = sf_build["median_ms"]
+            pm_build_ms = pm_build["median_ms"]
             dem_stats = dict(sf.stats)
 
             sampler = circuit.compile_detector_sampler(seed=seed)
@@ -463,6 +509,7 @@ def run_circuit_level(cfg) -> dict:
                         - int(sf_info.get("native_decoded") or 0),
                         "timing": sf_timing,
                         "build_ms": sf_build_ms,
+                        "build_timing": sf_build,
                     },
                     "pymatching": {
                         "failures": pm_failures,
@@ -470,6 +517,7 @@ def run_circuit_level(cfg) -> dict:
                         "wilson_95": wilson_interval(pm_failures, shots),
                         "timing": pm_timing,
                         "build_ms": pm_build_ms,
+                        "build_timing": pm_build,
                     },
                 },
                 "comparison": {
@@ -535,6 +583,8 @@ def run_circuit_level(cfg) -> dict:
         "decompose_errors": True,
         "shots_per_point": shots,
         "shots_per_distance": shots * len(cfg.circuit_ps),
+        "build_repeats": cfg.build_repeats,
+        "build_warmup": cfg.build_warmup,
         "threshold_statement": (
             "All reported numbers are measured on the stated circuit noise "
             "model with the listed shot budget; no literature threshold value "
@@ -580,19 +630,29 @@ def run_erasure_benchmark(cfg) -> dict:
     lz = np.zeros(n_data, dtype=np.uint8)
     lz[lz_support] = 1
 
-    t0 = time.perf_counter()
-    sf = MWPMDecoder(n_data, z_checks, weights=weights)
-    sf_build_ms = (time.perf_counter() - t0) * 1000.0
-    t0 = time.perf_counter()
-    pm_erased = pymatching.Matching.from_check_matrix(
-        hz, weights=weights_erased, faults_matrix=lz.reshape(1, -1)
+    built = benchmark_build_interleaved(
+        {
+            "sf": lambda: MWPMDecoder(n_data, z_checks, weights=weights),
+            "pymatching_erased": (
+                lambda: pymatching.Matching.from_check_matrix(
+                    hz, weights=weights_erased, faults_matrix=lz.reshape(1, -1)
+                )
+            ),
+            "pymatching_plain": (
+                lambda: pymatching.Matching.from_check_matrix(
+                    hz, weights=weights, faults_matrix=lz.reshape(1, -1)
+                )
+            ),
+        },
+        cfg.build_repeats,
+        cfg.build_warmup,
     )
-    pm_erased_build_ms = (time.perf_counter() - t0) * 1000.0
-    t0 = time.perf_counter()
-    pm_plain = pymatching.Matching.from_check_matrix(
-        hz, weights=weights, faults_matrix=lz.reshape(1, -1)
-    )
-    pm_plain_build_ms = (time.perf_counter() - t0) * 1000.0
+    sf, sf_build = built["sf"]
+    pm_erased, pm_erased_build = built["pymatching_erased"]
+    pm_plain, pm_plain_build = built["pymatching_plain"]
+    sf_build_ms = sf_build["median_ms"]
+    pm_erased_build_ms = pm_erased_build["median_ms"]
+    pm_plain_build_ms = pm_plain_build["median_ms"]
 
     sf_corr_er, sf_er_times = benchmark_decode(
         lambda arr: sf.decode_batch_dense(arr, erasures=erased),
@@ -658,6 +718,8 @@ def run_erasure_benchmark(cfg) -> dict:
         "n_checks": len(z_checks),
         "shots": shots,
         "seed": seed,
+        "build_repeats": cfg.build_repeats,
+        "build_warmup": cfg.build_warmup,
         "erased_qubits": erased,
         "erasure_error_probability": erasure_error_probability,
         "weights": "ln((1 - p_q) / p_q)",
@@ -684,6 +746,7 @@ def run_erasure_benchmark(cfg) -> dict:
             "erasures": sf_er_info.get("erasures"),
             "timing": sf_er_timing,
             "build_ms": sf_build_ms,
+            "build_timing": sf_build,
         },
         "sf_mwpm_no_erasure": {
             "failures": sf_plain_failures,
@@ -694,6 +757,7 @@ def run_erasure_benchmark(cfg) -> dict:
             "native_decoded": sf_plain_info.get("native_decoded"),
             "timing": sf_plain_timing,
             "build_ms": sf_build_ms,
+            "build_timing": sf_build,
         },
         "pymatching_static_zero_weight": {
             "failures": pm_er_failures,
@@ -701,6 +765,7 @@ def run_erasure_benchmark(cfg) -> dict:
             "wilson_95": wilson_interval(pm_er_failures, shots),
             "timing": pm_er_timing,
             "build_ms": pm_erased_build_ms,
+            "build_timing": pm_erased_build,
         },
         "pymatching_no_erasure": {
             "failures": pm_plain_failures,
@@ -708,6 +773,7 @@ def run_erasure_benchmark(cfg) -> dict:
             "wilson_95": wilson_interval(pm_plain_failures, shots),
             "timing": pm_plain_timing,
             "build_ms": pm_plain_build_ms,
+            "build_timing": pm_plain_build,
         },
         "comparison": {
             "failures_equal": sf_er_failures == pm_er_failures,
@@ -958,17 +1024,23 @@ def run_head_to_head(cfg) -> dict:
         lz = np.zeros(n_data, dtype=np.uint8)
         lz[lz_support] = 1
 
-        t0 = time.perf_counter()
-        mwpm = MWPMDecoder(n_data, z_checks)
-        mwpm_build_ms = (time.perf_counter() - t0) * 1000.0
-        t0 = time.perf_counter()
-        uf = UnionFindDecoder(n_data, z_checks)
-        uf_build_ms = (time.perf_counter() - t0) * 1000.0
-        t0 = time.perf_counter()
-        pm = pymatching.Matching.from_check_matrix(
-            hz, faults_matrix=lz.reshape(1, -1)
+        built = benchmark_build_interleaved(
+            {
+                "sf_mwpm": lambda: MWPMDecoder(n_data, z_checks),
+                "sf_uf": lambda: UnionFindDecoder(n_data, z_checks),
+                "pymatching": lambda: pymatching.Matching.from_check_matrix(
+                    hz, faults_matrix=lz.reshape(1, -1)
+                ),
+            },
+            cfg.build_repeats,
+            cfg.build_warmup,
         )
-        pm_build_ms = (time.perf_counter() - t0) * 1000.0
+        mwpm, mwpm_build = built["sf_mwpm"]
+        uf, uf_build = built["sf_uf"]
+        pm, pm_build = built["pymatching"]
+        mwpm_build_ms = mwpm_build["median_ms"]
+        uf_build_ms = uf_build["median_ms"]
+        pm_build_ms = pm_build["median_ms"]
 
         for p in cfg.ps:
             seed = cfg.seed + distance * 1000 + int(round(p * 1000))
@@ -1055,6 +1127,7 @@ def run_head_to_head(cfg) -> dict:
                         ),
                         "timing": mwpm_time,
                         "build_ms": mwpm_build_ms,
+                        "build_timing": mwpm_build,
                     },
                     "sf_uf": {
                         "failures": uf_failures,
@@ -1070,6 +1143,7 @@ def run_head_to_head(cfg) -> dict:
                         ),
                         "timing": uf_time,
                         "build_ms": uf_build_ms,
+                        "build_timing": uf_build,
                     },
                     "pymatching": {
                         "failures": pm_failures,
@@ -1077,6 +1151,7 @@ def run_head_to_head(cfg) -> dict:
                         "wilson_95": wilson_interval(pm_failures, cfg.shots),
                         "timing": pm_time,
                         "build_ms": pm_build_ms,
+                        "build_timing": pm_build,
                     },
                 },
                 "comparison": {
@@ -1862,7 +1937,7 @@ def build_status_matrix(
             if r["decoders"]["pymatching"]["build_ms"] > 0
         ]
         build_note = (
-            f" SF/PM build-time ratio {min(build_ratios):.2f}x-"
+            f" SF/PM interleaved-build-time ratio {min(build_ratios):.2f}x-"
             f"{max(build_ratios):.2f}x."
             if build_ratios
             else ""
@@ -2144,8 +2219,11 @@ def _render_weighted_section(weighted: dict) -> list[str]:
         f"{total_fallback}."
     )
     lines.append(
-        f"- Build times: SF {min(sf_builds):.2f}-{max(sf_builds):.2f} ms, "
-        f"PyMatching {min(pm_builds):.2f}-{max(pm_builds):.2f} ms."
+        f"- Build times (medians of {weighted.get('build_repeats', 9)} "
+        "interleaved fresh builds after "
+        f"{weighted.get('build_warmup', 1)} warm-up): SF "
+        f"{min(sf_builds):.2f}-{max(sf_builds):.2f} ms, PyMatching "
+        f"{min(pm_builds):.2f}-{max(pm_builds):.2f} ms."
     )
     lines.append(
         "- Accuracy status: `"
@@ -2238,7 +2316,10 @@ def _render_circuit_section(circuit: dict) -> list[str]:
         if r["decoders"]["pymatching"]["build_ms"] > 0
     ]
     lines.append(
-        f"- Build times: SF {min(sf_builds):.1f}-{max(sf_builds):.1f} ms vs "
+        f"- Build times (medians of {circuit.get('build_repeats', 9)} "
+        "interleaved fresh builds after "
+        f"{circuit.get('build_warmup', 1)} warm-up): SF "
+        f"{min(sf_builds):.1f}-{max(sf_builds):.1f} ms vs "
         f"PyMatching {min(pm_builds):.1f}-{max(pm_builds):.1f} ms"
         + (
             f" (SF/PM build ratio {min(build_ratios):.1f}x-"
@@ -2267,7 +2348,14 @@ def _render_erasure_section(erasure: dict) -> list[str]:
     lines.append(f"- **Semantics:** {erasure['comparison_semantics']}")
     lines.append("")
     lines.append(
-        "| decoder | failures | LER [95% CI] | median ms | min-max ms | build ms |"
+        f"- Build timings are medians of {erasure.get('build_repeats', 9)} "
+        "interleaved fresh builds after "
+        f"{erasure.get('build_warmup', 1)} warm-up."
+    )
+    lines.append("")
+    lines.append(
+        "| decoder | failures | LER [95% CI] | median ms | min-max ms | "
+        "build ms (median) |"
     )
     lines.append("| --- | ---: | --- | ---: | --- | ---: |")
     entries = [
@@ -2723,6 +2811,12 @@ def render_report(payload: dict) -> str:
         "(parity = within +/-10%)."
     )
     lines.append(
+        "- **Build latency:** median of "
+        f"{cfg.get('build_repeats', 9)} interleaved fresh constructions "
+        f"after {cfg.get('build_warmup', 1)} warm-up (round-robin order "
+        "rotated each repeat; constructor-only wall-clock)."
+    )
+    lines.append(
         "- **Output shapes:** PyMatching `decode_batch` returns predicted "
         "logical flips via the faults matrix (shape `(shots, 1)`), while "
         "`decode_batch_dense` returns the full correction matrix (shape "
@@ -2923,6 +3017,8 @@ def parse_args(argv=None):
     parser.add_argument("--shots", type=int, default=20_000)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--warmup", type=int, default=256)
+    parser.add_argument("--build-repeats", type=int, default=9)
+    parser.add_argument("--build-warmup", type=int, default=1)
     parser.add_argument("--batch-shots", type=int, default=10_000)
     parser.add_argument("--seed", type=int, default=20261225)
     parser.add_argument(
@@ -2979,6 +3075,8 @@ def main(argv=None) -> int:
         shots=args.shots,
         repeats=args.repeats,
         warmup=args.warmup,
+        build_repeats=args.build_repeats,
+        build_warmup=args.build_warmup,
         batch_shots=args.batch_shots,
         seed=args.seed,
         distances=[int(x) for x in args.distances.split(",") if x.strip()],
@@ -3038,6 +3136,8 @@ def main(argv=None) -> int:
             "shots": cfg.shots,
             "repeats": cfg.repeats,
             "warmup": cfg.warmup,
+            "build_repeats": cfg.build_repeats,
+            "build_warmup": cfg.build_warmup,
             "batch_shots": cfg.batch_shots,
             "seed": cfg.seed,
             "distances": cfg.distances,

@@ -696,8 +696,9 @@ print(scheduled)
 import numpy as np
 from superfermion.qec import (
     SurfaceCode2D, SteaneCode, RepetitionCode,
+    FourQubitCode, FiveQubitCode, BivariateBicycleCode,
     MWPMDecoder, UnionFindDecoder, BPOSD_Decoder, NeuralDecoder,
-    QECManager,
+    CSSDecoder, DetectorErrorModelDecoder, QECManager,
 )
 
 # Create a surface code
@@ -718,9 +719,13 @@ print(f"Logical state: {result['logical_state']}")
 rep = RepetitionCode(n=5)
 print(rep.syndrome_map())        # [[0, 1], [1, 2], [2, 3], [3, 4]] (check -> data qubits)
 circuit = rep.build(rounds=3)    # 3 repeated syndrome-extraction rounds
+
+# Bivariate bicycle qLDPC code (Bravyi et al. 2024)
+gross = BivariateBicycleCode.from_preset("gross")
+print(gross.n_data, gross.k, gross.distance)   # 144 12 12
 ```
 
-See the **[QEC Guide](/docs/guides/qec)** for all 11 codes and 6 decoders.
+See the **[QEC Guide](/docs/guides/qec)** for all 14 codes and 6 decoders.
 
 ---
 
@@ -985,6 +990,68 @@ print(res.metadata["backend"], res.metadata["method"],
 
 ---
 
+## 18. FastVQC - `superfermion.fastvqc`
+
+Exact structure-exploiting simulation for number-conserving XXZ variational circuits
+with bipartition charge readout. The core modules depend only on NumPy; the
+matched sparse-window baseline imports SciPy lazily when building a flow certificate.
+Worked examples, gate convention and limitations live in the
+[FastVQC guide](/docs/guides/fastvqc).
+
+### Circuits and solvers
+
+| Object | Constructors / arguments | Core operations |
+|---|---|---|
+| `XXZCircuit` | `(width, cut, edges, initial)` | Number-conserving two-site exchange/ZZ circuit; properties `bridges`, `initial_right` |
+| `brickwork` | `(width, pairs_of_layers, initial="wall")` | Alternating nearest-neighbor brickwork circuit |
+| `absorb_same_side` | `(circuit, cells)` | Merge same-side edge components into cells |
+| `SupportAdjoint` | `(circuit, cells, lower, upper)` | `evaluate(angles, weights, precision="double")`, `scaled(...)`, `log_probability_gradient(...)`; coherent local-support solver with same-side couplers |
+| `ReselectingSupport` | `(circuit, cells, lower, upper)` | Same API; rebases the reference chart when product vectors vanish |
+| `SparseCellAdjoint` | `(circuit, cells, lower, upper, block_size=512)` | `evaluate(angles, weights, profile=False)`, `histories`; pair-history merge baseline |
+| `JointSparseWindow` | `(circuit, lower, upper, budget=None, prepared=None)` | `evaluate(angles, weights, profile=False)`, `entries`; sparse window tape with flow certificate (requires SciPy) |
+| `ConnectedDefectPlan` | `(circuit, cells, max_deficit, work_limit=None)` | `evaluate(angles, weights, precision="double", dephase=False)`, `scaled(...)`, `series(...)`, `log_probability_gradient(angles, deficit, precision="extended")`, `interference_response(angles, precision="extended")`; properties `charges`, `d`, `counts`, `minimum_cycle`, `last_route` |
+| `LayerFactors`, `ActivityBatch` | compiled internal structures | `values(...)`, `reverse(...)`, `finalize()`; inspectable plan metadata |
+| `dense_oracle`, `dense_record` | `(circuit, angles)` | Full statevector charge histogram / dephased Kraus-record distribution, length `total_particles + 1` |
+| `high_precision_probability` | `(circuit, angles, charge, mp)` | Arbitrary-precision charge probability using a caller-provided `mpmath` module |
+| `ChargeFlow`, `WindowFlow`, `PreparedWindow` | `ChargeFlow(circuit)`, `WindowFlow(circuit)`, `prepare_window(circuit, lower, upper)` | `fixed_wires(right_charge)`, `window_certificate(lower, upper, certify=True, pins=None)`, `maximum_right_charge()`, `window_inputs(circuit, lower, upper, prepared=None)` |
+| Polynomial/support utilities | `formal_exponential(log_series)`, `polynomial_product(a, b)`, `polynomial_adjoint(weights, value)`, `defect_patterns(bridges, deficit)`, `commit_unscaled(values, log_scale)` | Truncated series algebra and support helpers used by the solvers |
+
+```python
+import numpy as np
+from superfermion.fastvqc import (
+    ConnectedDefectPlan, loop_transport, transport_parameters,
+)
+
+circuit, cells = loop_transport(2)
+plan = ConnectedDefectPlan(circuit, cells, max_deficit=4)
+angles = transport_parameters(circuit, seed=151, transfer=(0.75, 1.05))
+probabilities, gradient = plan.evaluate(angles, np.ones(plan.d + 1), precision="double")
+print(plan.charges)                       # (6, 5, 4, 3, 2)
+print(plan.minimum_cycle)                  # 4
+logp, loggrad = plan.log_probability_gradient(angles, 0, precision="double")
+print(round(logp, 6), loggrad.shape)       # -3.62579 (12, 2)
+```
+
+### Precision, fallbacks and scope
+
+- `ConnectedDefectPlan.charges` are ordered from the highest charge downward
+  (`deficit = 0, 1, ...`); `evaluate(..., dephase=False)` is coherent and
+  `dephase=True` is dephased (matches `dense_record`); `interference_response`
+  returns `(recorded, difference)` with `recorded + difference` equal to the
+  coherent distribution and requires a feasible all-forward chart (`ReferenceZero`
+  otherwise). `evaluate` and `log_probability_gradient` fall back to a reselected
+  support chart when the all-forward chart is infeasible or singular.
+- `precision="extended"` uses `numpy.longdouble`; `extended_precision_bits()`
+  reports 64 bits on Linux/Colab and 53 bits on Windows. For extreme rare tails use
+  `high_precision_probability` with `mpmath`.
+- `ConnectedDefectPlan` requires every inter-cell edge to cross the measured cut
+  (use `absorb_same_side` first); `SupportAdjoint`/`SparseCellAdjoint` allow
+  same-side couplers. Planning budgets raise `PlanningLimit`. Dense oracles are
+  exponential in width; the library simulates exact noiseless unitary circuits and
+  does not claim a universal speedup or hardware advantage.
+
+---
+
 ## API Map
 
 ```
@@ -1073,4 +1140,13 @@ superfermion.tensor_networks       Native tensor-network ansatze (additive)
   to_sf_state                      Tensor network -> State / PurePythonState
   evolve_circuit / simulate_tn     Circuit evolution and sampling through a TN ansatz
   PurePythonState                  NumPy-backed State (statevector / density_matrix)
+
+superfermion.fastvqc             Exact number-conserving XXZ VQC simulator (additive)
+  XXZCircuit / brickwork           Circuit definition and brickwork builder
+  SupportAdjoint / ReselectingSupport   Coherent local-support charge solver
+  SparseCellAdjoint                Pair-history coherent merge baseline
+  JointSparseWindow                 Sparse window tape with flow certificate (SciPy lazy)
+  ConnectedDefectPlan              Connected-defect rare-tail probabilities and gradients
+  dense_oracle / dense_record      Independent statevector / Kraus-record reference oracles
+  high_precision_probability       Arbitrary-precision charge probability via mpmath
 ```

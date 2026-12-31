@@ -412,7 +412,39 @@ class ColorCode:
         return c
 
 class HoneycombCode:
-    """Floquet/Honeycomb code for dynamic parity checking."""
+    """Floquet/Honeycomb code for dynamic parity checking.
+
+    For the default ``n_data = 10`` register the static CSS check set is a
+    ``[[10, 2, 3]]`` code: five weight-4 faces per sector (four independent
+    checks plus one dependent face per sector), ``rank(H_X) = rank(H_Z) = 4``,
+    ``k = 2`` and ``d_X = d_Z = 3``.  Both sectors commute pairwise but the X
+    and Z faces are not the same supports -- a self-dual five-row weight-4 set
+    on ten qubits cannot have distance 3 (the earlier ring used identical faces
+    in both sectors, giving duplicate columns ``i`` and ``i + n/2`` and
+    ``d_X = d_Z = 2``, so every decoder failed some single-qubit errors).
+
+    Other even ``n_data`` keep the ring-face construction (which is a valid
+    commuting CSS set but not distance 3) so existing callers still build.
+    """
+
+    # [[10, 2, 3]] weight-4 faces.  Each sector has exactly 2**4 - 1 = 15
+    # nonzero combinations; the fifth listed face is the sum of all four
+    # independent rows (a redundant stabilizer generator that keeps one
+    # ancilla per face in ``build()``).
+    _X_FACES_10 = (
+        (1, 2, 4, 7),
+        (2, 3, 5, 9),
+        (0, 6, 7, 9),
+        (0, 1, 5, 8),
+        (3, 4, 6, 8),
+    )
+    _Z_FACES_10 = (
+        (2, 4, 6, 9),
+        (0, 3, 8, 9),
+        (1, 6, 7, 8),
+        (1, 3, 4, 5),
+        (0, 2, 5, 7),
+    )
 
     def __init__(self, n_data=10):
         self.n_data = n_data
@@ -420,9 +452,9 @@ class HoneycombCode:
     @property
     def n_checks(self):
         """Checks measured per full Floquet cycle (both phases)."""
-        return 2 * len(self.faces())
+        return len(self.faces()) + len(self.z_faces())
 
-    def faces(self):
+    def _ring_faces(self):
         """Weight-4 faces of the honeycomb ring on ``n_data`` data qubits.
 
         Face ``i`` is ``[i, i+1, i+n/2, i+n/2+1]`` modulo ``n_data`` for
@@ -448,23 +480,36 @@ class HoneycombCode:
             for i in range(half)
         ]
 
+    def faces(self):
+        """X-sector weight-4 faces of the code."""
+        if self.n_data == 10:
+            return [list(f) for f in self._X_FACES_10]
+        return self._ring_faces()
+
+    def z_faces(self):
+        """Z-sector weight-4 faces of the code."""
+        if self.n_data == 10:
+            return [list(f) for f in self._Z_FACES_10]
+        return self.faces()
+
     def stabilizers(self):
-        faces = self.faces()
-        return [list(f) for f in faces], [list(f) for f in faces]
+        return self.faces(), self.z_faces()
 
     def build(self) -> sf.Circuit:
         # HoneycombCode().build() was 20 qubits and zero gates. (QEC-3)
-        # Two Floquet phases: phase A measures every face in Z, phase B in X,
-        # each phase with its own ancilla block (10 data + 10 ancilla = 20).
-        faces = self.faces()
-        n_phase = len(faces)
+        # Two Floquet phases: phase A measures every Z face in Z, phase B
+        # every X face in X, each phase with its own ancilla block
+        # (10 data + 10 ancilla = 20).
+        x_faces = self.faces()
+        z_faces = self.z_faces()
+        n_phase = max(len(x_faces), len(z_faces))
         c = sf.Circuit(self.n_data + 2 * n_phase, 2 * n_phase)
-        for i, qubits in enumerate(faces):          # phase A: Z-type
+        for i, qubits in enumerate(z_faces):        # phase A: Z-type
             anc = self.n_data + i
             for q in qubits:
                 c.cnot(q, anc)
             c.measure(anc, i)
-        for i, qubits in enumerate(faces):          # phase B: X-type
+        for i, qubits in enumerate(x_faces):        # phase B: X-type
             anc = self.n_data + n_phase + i
             c.h(anc)
             for q in qubits:

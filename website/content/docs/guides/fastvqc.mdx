@@ -1,0 +1,242 @@
+---
+title: "FastVQC"
+description: "Exact structure-exploiting simulation, gradients, and rare-tail probabilities for number-conserving XXZ variational circuits with Superfermion."
+---
+
+`superfermion.fastvqc` is an exact simulator for **number-conserving XXZ variational
+quantum circuits** measured by a bipartition charge. Instead of propagating the full
+statevector, it compiles the circuit into sparse local-support schedules and evaluates
+charge probabilities and exact reverse-mode gradients together with the complete
+gradient vector. A connected-defect tail solver removes the exponentially many raw
+bridge histories from rare-transfer probability calculations.
+
+The core modules (`circuit`, `support`, `connected`, `reference`) depend only on
+NumPy and the Superfermion package. The sparse-window flow baseline in `oracles`
+imports SciPy lazily when a flow certificate is compiled.
+
+## Gate convention
+
+A circuit is a sequence of two-site exchange/ZZ gates on `width` sites numbered
+`0 .. width-1`, where site `q` is bit `q` of an integer bitmask (LSB = site 0).
+Each gate is parameterized by an exchange angle `theta` and a phase angle `phi`.
+In the `|00>, |01>, |10>, |11>` basis, the gate is
+
+```text
+even occupations |00>, |11> :  exp(-i phi / 2)
+odd block  {|01>, |10>}     :  exp(+i phi / 2) * [[cos(theta), -i sin(theta)],
+                                                  [-i sin(theta), cos(theta)]]
+```
+
+Angles are passed as a finite real array of shape `(len(edges), 2)` with columns
+`[theta, phi]`. A partition index `cut` splits the sites into a left region
+(`0 .. cut-1`) and a right region (`cut .. width-1`).
+
+## Circuits and cells
+
+| Object | Description |
+|---|---|
+| `XXZCircuit(width, cut, edges, initial)` | Number-conserving circuit with ordered two-site gates and initial bitmask `initial`. Validates regions, endpoints and occupation bits. |
+| `brickwork(width, pairs_of_layers, initial="wall")` | Alternating nearest-neighbor brickwork circuit; `initial` is `"wall"` or `"staggered"`. |
+| `loop_transport(order)`, `chain_transport(cell_count)`, `dense_minor_circuit(order)` | Benchmark fixtures returning `(circuit, cells)`. |
+| `absorb_same_side(circuit, cells)` | Contract same-side edge components into single cells. Use before `ConnectedDefectPlan` when two cells on one side share an exchange gate. |
+
+Cells partition the sites and must lie wholly on one side of `cut`. The support
+solvers (`SupportAdjoint`, `ReselectingSupport`, `SparseCellAdjoint`) accept
+same-side couplers between cells. `ConnectedDefectPlan` requires every inter-cell
+edge to cross the measured cut, so call `absorb_same_side` first if needed.
+
+## Solvers
+
+| Solver | Use it for | Cost driver | Extra dependency |
+|---|---|---|---|
+| `SupportAdjoint` | Exact bipartition charge window with local cells; gradients included | Changed-cell support histories | NumPy |
+| `ReselectingSupport` | Same API, with reference-chart rebasing when a product vector vanishes | Same as `SupportAdjoint` | NumPy |
+| `SparseCellAdjoint` | Pair-history coherent merge baseline and fallback | Pair history count and pair blocks | NumPy |
+| `JointSparseWindow` | Sparse one-pass window tape with a flow-support certificate | Sparse window tape entries | SciPy (lazy) |
+| `ConnectedDefectPlan` | Rare transfer tails up to a deficit bound; dephased/coherent split and `log_probability_gradient` | Connected bridge activities and linked Ursell groups | NumPy |
+
+All probability/gradient evaluations return `(probabilities, gradient)` where
+`gradient` has shape `(len(circuit.edges), 2)` with entries `d objective / d theta`
+and `d objective / d phi`. Weights define a linear combination of charge
+probabilities, so zero weights return a zero gradient.
+
+## Quickstart: local-support solver on brickwork
+
+```python
+import numpy as np
+from superfermion.fastvqc import SupportAdjoint, brickwork
+
+circuit = brickwork(8, 3)                      # 8 sites, 6 brickwork layers
+angles = np.column_stack([
+    np.linspace(0.25, 0.85, len(circuit.edges)),
+    np.linspace(-0.6, 0.6, len(circuit.edges)),
+])
+cells = (tuple(range(circuit.cut)), tuple(range(circuit.cut, circuit.width)))
+solver = SupportAdjoint(circuit, cells, 0, circuit.initial.bit_count())
+probabilities, gradient = solver.evaluate(
+    angles, np.ones(circuit.initial.bit_count() + 1)
+)
+print(circuit.width, len(circuit.edges), len(circuit.bridges))  # 8 21 3
+print(np.round(probabilities, 4))                               # [0.0604 0.782  0.1576 0.    0.    ]
+print(gradient.shape)                                           # (21, 2)
+```
+
+Charge probabilities are ordered from the smallest to the largest charge in the
+solver window. The exact gradient is produced in the same pass as the probabilities.
+
+## Quickstart: connected-defect tail and interference
+
+```python
+import numpy as np
+from superfermion.fastvqc import (
+    ConnectedDefectPlan,
+    loop_transport,
+    transport_parameters,
+)
+
+circuit, cells = loop_transport(2)             # 12 sites, 4 bridges, girth-4 loop
+plan = ConnectedDefectPlan(circuit, cells, max_deficit=4)
+angles = transport_parameters(circuit, seed=151, transfer=(0.75, 1.05))
+probabilities, gradient = plan.evaluate(
+    angles, np.ones(plan.d + 1), precision="double"
+)
+print(plan.charges)                            # (6, 5, 4, 3, 2) descending charges
+print(plan.minimum_cycle, plan.counts["circulation_pairs"])  # 4 64
+print(np.round(probabilities, 6))              # [0.026628 0.172736 0.371666 0.319411 0.102529]
+
+recorded, coherent = plan.interference_response(angles, precision="double")
+print(float(np.max(np.abs(recorded + coherent - probabilities))))  # 1.1518563880486e-15
+
+logp, loggrad = plan.log_probability_gradient(angles, 0, precision="double")
+print(round(logp, 6), loggrad.shape)           # -3.62579 (12, 2)
+```
+
+`ConnectedDefectPlan` defines
+
+```text
+right_charge = initial_right + len(circuit.bridges) - deficit
+```
+
+with `deficit` in `0 .. 2 * len(circuit.bridges)`. `plan.charges` lists the charges
+in descending order (`deficit = 0, 1, ...`). `evaluate(..., dephase=False)` is the
+coherent distribution; `evaluate(..., dephase=True)` returns the dephased record
+distribution (matching `dense_record`). `interference_response` returns
+`(recorded, difference)` with `recorded + difference` equal to the coherent
+distribution.
+
+## Quickstart: custom circuit
+
+```python
+import numpy as np
+from superfermion.fastvqc import ConnectedDefectPlan, XXZCircuit
+
+circuit = XXZCircuit(
+    width=4,
+    cut=2,
+    edges=((0, 1), (1, 2), (2, 3)),  # local left, bridge, local right
+    initial=0b0011,                  # two particles on the left side
+)
+cells = ((0, 1), (2, 3))
+plan = ConnectedDefectPlan(circuit, cells, max_deficit=1)
+angles = np.array([[0.4, 0.2], [0.9, -0.3], [0.5, 0.1]])
+probabilities, gradient = plan.evaluate(angles, np.ones(2))
+print(plan.charges, np.round(probabilities, 6))  # (1, 0) [0.613601 0.386399]
+```
+
+## Validation against independent oracles
+
+`dense_oracle(circuit, angles)` simulates the full statevector and histograms the
+final right-region charge; its result has length `total_particles + 1`, where entry
+`q` is the probability of right-region charge `q` (charges outside that range are
+impossible and omitted). `dense_record(circuit, angles)` returns the same length
+array for the dephased Kraus-record distribution. Both validate angles and reject
+wrong shapes, complex values, or non-finite entries.
+
+```python
+import numpy as np
+from superfermion.fastvqc import JointSparseWindow, brickwork, dense_oracle
+
+circuit = brickwork(6, 2)
+angles = np.column_stack([
+    np.linspace(0.2, 1.0, len(circuit.edges)),
+    np.linspace(-0.8, 0.8, len(circuit.edges)),
+])
+window = JointSparseWindow(circuit, 0, 3)
+probabilities, gradient = window.evaluate(angles, np.ones(4))
+reference = dense_oracle(circuit, angles)
+print(window.entries, float(np.max(np.abs(probabilities - reference))))  # 92 2.77e-16
+```
+
+`JointSparseWindow`, `ChargeFlow`, `WindowFlow`, `prepare_window`, and
+`window_inputs` are the matched sparse baseline and require SciPy only when a flow
+certificate is built (`ImportError` otherwise). `prepare_window(circuit, lower,
+upper)` can be passed to `JointSparseWindow(..., prepared=...)` to reuse a
+certificate; `window_inputs` raises `ValueError` if a certificate belongs to a
+different circuit or window.
+
+A quick finite-difference check of the analytic gradient:
+
+```python
+import numpy as np
+from superfermion.fastvqc import JointSparseWindow, brickwork, dense_oracle
+
+circuit = brickwork(6, 2)
+angles = np.column_stack([
+    np.linspace(0.2, 1.0, len(circuit.edges)),
+    np.linspace(-0.8, 0.8, len(circuit.edges)),
+])
+weights = np.array([0.3, -0.5, 0.8, 1.1])
+probabilities, gradient = JointSparseWindow(circuit, 0, 3).evaluate(angles, weights)
+direction = np.ones_like(angles) / np.sqrt(angles.size)
+eps = 1e-6
+plus = float(np.dot(weights, dense_oracle(circuit, angles + eps * direction)))
+minus = float(np.dot(weights, dense_oracle(circuit, angles - eps * direction)))
+print(round((plus - minus) / (2 * eps), 8), round(float(np.sum(gradient * direction)), 8))
+# -0.28274274 -0.28274274
+```
+
+## Precision, fallbacks, and limits
+
+- **Extended precision is platform dependent.** `extended_precision_bits()` returns
+  the mantissa width (including the implicit bit) of `numpy.longdouble`: 64 bits on
+  Linux/Colab (80-bit extended) and 53 bits on Windows, where `longdouble` is
+  IEEE float64. `precision="extended"` therefore does not add precision on Windows.
+  For extreme rare tails, pass arbitrary-precision angles to
+  `high_precision_probability(circuit, angles, charge, mp)` with the imported
+  `mpmath` module (or another namespace exposing `mpc`, `expj`, `cos`, `sin`, and
+  `fsum`).
+- **Reference charts and fallbacks.** `SupportAdjoint`, `ReselectingSupport`, and
+  `ConnectedDefectPlan` use an all-forward reference chart that can become
+  infeasible or numerically singular. `ConnectedDefectPlan.evaluate` and
+  `log_probability_gradient` fall back to a reselected support chart automatically
+  (except `evaluate(..., dephase=True)`); `interference_response` explicitly
+  requires a feasible all-forward chart and raises `ReferenceZero` otherwise.
+  `SupportAdjoint.evaluate` falls back to pair-history merges, while
+  `ReselectingSupport.evaluate` rebases onto a participating product vector; both
+  use the same fallback in `log_probability_gradient`. Inspect `solver.last_route`
+  to see which route ran.
+- **Exact positive sectors.** `SupportAdjoint.log_probability_gradient` and
+  `ConnectedDefectPlan.log_probability_gradient` raise `ValueError` for an
+  out-of-range charge/deficit or a zero resolved sector coefficient, and accept
+  integer sectors only. The connected plan accepts `precision="double"` or
+  `"extended"`; support solvers also accept `"auto"` for log derivatives.
+- **Input validation.** Public constructors and window helpers validate integer
+  charge bounds, cell partitions, and fixture sizes; zero-gate circuits are
+  accepted across the oracles, support solvers, and connected-defect plan.
+- **Work budgets.** Passing `work_limit=...` to `ConnectedDefectPlan` bounds
+  planning work; exceeding it raises `PlanningLimit`.
+- **Scope.** FastVQC simulates exact noiseless unitary XXZ circuits with a
+  bipartition charge readout. It does not model noise, mid-circuit measurements,
+  density matrices, or non-conserving gates. Dense oracles are exponential in
+  `circuit.width` and intended for small-instance validation. The solver is exact
+  once its cell decomposition is supplied; the cost is structure-dependent and the
+  library does not claim a universal speedup over statevector, MPS, or generic
+  tensor-network simulators. The archived FastVQC V9/QPU-pilot evidence and its
+  limitations are documented in the verification report rather than assumed here.
+
+## See also
+
+- [API Reference](/docs/reference/api)
+- [Gradients & VQE](/docs/guides/gradients)
+- [Execution](/docs/guides/execution)
+- [Tensor Networks](/docs/guides/tensor-networks)

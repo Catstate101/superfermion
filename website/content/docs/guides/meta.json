@@ -13,6 +13,7 @@
     "gradients",
     "chemistry",
     "qec",
+    "fastvqc",
     "ml-frameworks",
     "providers",
     "interop",

@@ -1,9 +1,9 @@
 ---
 title: "Quantum Error Correction"
-description: "11 stabilizer codes + 6 decoders for quantum error correction in Superfermion."
+description: "14 stabilizer codes + 6 decoders for quantum error correction in Superfermion."
 ---
 
-Superfermion provides a comprehensive QEC toolkit: 11 quantum error correction codes and 6 decoders, with native general-graph decoding backed by Rust.
+Superfermion provides a comprehensive QEC toolkit: 14 quantum error correction codes and 6 decoders, with native general-graph decoding backed by Rust and head-to-head benchmarks against PyMatching and DeltaKit.
 
 ## Codes
 
@@ -22,6 +22,9 @@ from superfermion.qec import (
     HoneycombCode,
     HypercubeCode4D,
     GenericCSSCode,
+    FourQubitCode,
+    FiveQubitCode,
+    BivariateBicycleCode,
 )
 ```
 
@@ -38,6 +41,9 @@ from superfermion.qec import (
 | `HoneycombCode` | even `n_data >= 4` | Floquet | Two-phase Floquet code on a ring with weight-4 faces |
 | `HypercubeCode4D` | configurable | LDPC | 4D hypercube product code |
 | `GenericCSSCode` | configurable | CSS | Custom CSS code from X/Z check matrices |
+| `FourQubitCode` | 4 | CSS | `[[4,2,2]]` error-detecting code (`XXXX` / `ZZZZ` generators) |
+| `FiveQubitCode` | 5 | Non-CSS | `[[5,1,3]]` perfect code with cyclic Pauli generators |
+| `BivariateBicycleCode` | `2*l*m` | qLDPC (CSS) | Bravyi et al. (2024) bivariate bicycle codes: presets `[[72,12,6]]`, `[[90,8,10]]`, `[[108,8,10]]`, `[[144,12,12]]`, `[[288,12,18]]` plus custom parameters |
 
 ### Usage
 
@@ -115,6 +121,79 @@ circuit = rep.build(rounds=3)        # 3 rounds; fresh classical bits per round
 
 dec = MWPMDecoder.for_repetition(5)  # ML-optimal chain decoding
 ```
+
+### Extended codes
+
+Three additive code families live in `superfermion/qec/codes/extended.py` and are
+exported from `superfermion.qec`:
+
+- `FourQubitCode` — the `[[4, 2, 2]]` CSS error-detecting code. It exposes the
+  standard `stabilizers()`, `logical_operators()` (`k = 2` weight-2 pairs
+  computed by GF(2) linear algebra) and `build()` interfaces, so it works with
+  `QECManager` and the graph decoders.
+- `FiveQubitCode` — the `[[5, 1, 3]]` perfect non-CSS code. It exposes
+  `pauli_stabilizers()` (four cyclic Pauli generators), `LOGICAL_X = "XXXXX"`,
+  `LOGICAL_Z = "ZZZZZ"`, `logical_operators()` (Pauli strings), `build()`
+  (one `|+>` ancilla per generator with `CNOT`/`CZ`/`CY` syndrome extraction)
+  and `prepare_logical_zero()` (a 22-gate Clifford circuit preparing `|0_L>`).
+  The code is not CSS, so it deliberately does not expose
+  `stabilizers() -> (x_checks, z_checks)`. `QECManager.run_logical_lifecycle`
+  detects `pauli_stabilizers()` and runs a non-CSS lifecycle instead: the
+  syndrome is the symplectic commutation vector against each generator
+  (`syndrome_pauli`, with `syndrome_x`/`syndrome_z` empty and
+  `code_type = "non-css"`), recovery picks the exact single-qubit Pauli whose
+  syndrome matches, and verification checks both that every syndrome clears
+  and that the residual lies in the stabilizer GF(2) span. With
+  `simulate=True` the lifecycle prepares `|0_L>` via `prepare_logical_zero()`,
+  injects the Pauli error, and measures every generator with an ancilla to
+  cross-check the readout.
+- `BivariateBicycleCode` — Bravyi et al. (2024) bivariate bicycle qLDPC codes on
+  `n = 2 l m` qubits with `A = x^a + y^b + y^c`, `B = y^d + x^e + x^f`,
+  `H_X = [A | B]` and `H_Z = [B^T | A^T]`. The five paper presets are available
+  through `from_preset` (aliases include `"gross"` and numeric shorthands such
+  as `"144"`); `k = n - rank(H_X) - rank(H_Z)` is computed exactly over GF(2).
+  Literature distances are stored as labels; independent exact checks
+  (2026-12-30) proved the stated distance in both sectors for all five presets:
+  `[[72,12,6]]=6`, `[[90,8,10]]=10`, `[[108,8,10]]=10`,
+  `[[144,12,12]]=12`, and `[[288,12,18]]=18`. SciPy/HiGHS MILP proved
+  72/90/108 in both sectors and 144 Z; an independent external `tropidist`
+  cdist exact weight-bounded search exhausted `K<=11` for 144 and `K<=17` for 288
+  and found verified weight-12/weight-18 logicals in both sectors (witnesses
+  re-verified against `stabilizers()`/`logical_operators()`; see
+  `benchmarks/qec_scorecard/verification_2026-12-30.md`). Custom
+  parameters are validated like DeltaKit Explorer's constructor (power ranges,
+  distinct x/y powers, at most one zero exponent). `parity_check_matrices()`
+  returns fresh `(H_X, H_Z)` uint8 arrays, `stabilizers()` returns the standard
+  CSS index support lists, and `logical_operators()` lazily computes `k`
+  anticommuting pairs and reduces each support with a deterministic seeded
+  multi-start local search: single-stabilizer descent from the initial support
+  and seeded perturbations, then alternating single- and pairwise-stabilizer
+  moves until local optimality (no cheaper move by any single stabilizer row
+  or pair of rows). It is a heuristic, not an exact minimum-weight guarantee
+  (coset-leader search is NP-hard in general); the exact distance proofs above
+  do not guarantee that each selected basis logical is a minimum-weight coset
+  leader (for example `[[108,8,10]]` basis supports have weight 12 while
+  d=10, and `[[288,12,18]]` supports reach weight 44 while d=18).
+
+```python
+from superfermion.qec import BivariateBicycleCode, FiveQubitCode
+
+gross = BivariateBicycleCode.from_preset("[[144,12,12]]")  # alias "gross"
+print(gross.n_data, gross.k, gross.distance)               # 144 12 12
+hx, hz = gross.parity_check_matrices()                     # uint8 (72, 144) each
+x_checks, z_checks = gross.stabilizers()                   # index supports
+
+five = FiveQubitCode()
+print(five.pauli_stabilizers())      # ['XZZXI', 'IXZZX', 'XIXZZ', 'ZXIXZ']
+print(five.build().n_qubits)         # 9 (5 data + 4 ancilla)
+```
+
+The five preset parity-check matrices (`H_X`, `H_Z`) and `k` were checked for
+exact array equality against DeltaKit Explorer 0.9.4's
+`BivariateBicycleCode(l, m, a_powers, b_powers)` on 5/5 presets (see
+`benchmarks/qec_scorecard/deltakit_report.md`); construction timings are not
+scored because DeltaKit eagerly builds structured logicals while Superfermion
+computes logicals lazily.
 
 ## Decoders
 
@@ -220,17 +299,23 @@ print(decoder.last_info["native_decoded"])   # 16
 ```
 
 Both batch entry points fall back per shot for unsupported syndromes and report
-`last_info["native_decoded"]`. On the checked-in benchmark workload
+`last_info["native_decoded"]`. When the decoder was constructed with `weights=`,
+`last_info["weighted"]` is `True` across `decode_batch`, `decode_batch_dense`
+and `CSSDecoder.decode_batch_dense`. On the checked-in benchmark workload
 (`ToricCode2D(size=5)`, 10^4 syndromes at `p=0.05`), `decode_batch_dense` was
-8.08x faster than the list-based `decode_batch` (33.2 ms vs 268.6 ms median)
-with bit-identical corrections, 1,000,512 B vs 8,128,912 B `tracemalloc`
-Python-heap peaks, and an OS peak working set of 95.9 MB vs 119.5 MB
-(incremental 2.8 MB vs 23.9 MB, including Rust-side allocator buffers).
+17.31x faster than the list-based `decode_batch` (16.1 ms vs 278.2 ms median)
+with bit-identical corrections, 336 B vs 8,128,912 B `tracemalloc` Python-heap
+peaks, and an OS peak working set of 94.5 MB vs 120.1 MB (incremental 1.34 MB
+vs 24.4 MB, including Rust-side allocator buffers). On WSL2 Linux the dense OS
+peak high-water ratio was 0.701x (55.7-55.9 MB vs 79.5-79.9 MB).
 Native dense batches parallelize independent shots with Rayon when
-`n_shots >= 32`; measured 8-thread speedups on 8 logical CPUs were 2.35x
-(toric `L = 5` dense), 1.90x (DEM `d = 5`) and 2.54x (DEM `d = 7`), i.e.
-sublinear. See `benchmarks/qec_scorecard/report.md` for the full scorecard
-and known losses.
+`n_shots >= 32`; measured 8-thread speedups on 8 logical CPUs were 3.02x
+(toric `L = 5` dense), 2.77x (DEM `d = 5`) and 2.36x (DEM `d = 7`), i.e.
+sublinear. Fixed-erasure dense batches scale to 4.24x at 8 threads, while the
+Python-loop single-shot path and per-shot varying erasure masks stay near 1.0x
+(they do not parallelize their Python work). See
+`benchmarks/qec_scorecard/report.md` and `ADDENDUM_unmeasured_gaps.md` for the
+full scorecard, extra reference-decoder checks and known gaps.
 
 ### Weighted matching and erasures
 
@@ -265,16 +350,30 @@ print(decoder.last_info["engine"])     # native-graph-batch-dense
 print(decoder.last_info["erasures"])   # 16
 ```
 
-Weighted decoding matches exact weighted brute-force minimum-weight decoding on
-small codes (`tests/domain/test_qec_weighted_erasure.py`), and the scorecard
-reports failure-count parity with weighted PyMatching on 6/6 rotated/toric
-points (120,000 shots/decoder). Erasure decoding is verified exhaustively for
-small toric codes and matches static zero-weight PyMatching on the scorecard
-erasure workload (353/353 failures, 0/20,000 disagreements); dynamic per-shot
+`UnionFindDecoder` accepts the same `weights=` argument and, when weighted,
+solves the exact minimum-weight matching problem on the supplied graph (covered
+by `tests/domain/test_qec_weighted_matching_extra.py`, including batch metadata
+and CSS/DEM weight reporting). Weighted decoding matches exact weighted
+brute-force minimum-weight decoding on small codes
+(`tests/domain/test_qec_weighted_erasure.py`) and the scorecard reports
+failure-count parity with weighted PyMatching on 6/6 rotated/toric points
+(120,000 shots/decoder, 0/120,000 prediction disagreements), with SF/PyMatching
+median-time ratio 0.16x-0.60x (throughput win 6/6).
+
+Erasure decoding is verified exhaustively for small toric codes and matches
+static zero-weight PyMatching on the scorecard erasure workload (353/353
+failures, 0/20,000 disagreements); throughput is also a win (median-time ratio
+0.36x; SF erasure 27.477 ms vs 32.804 ms without erasure). Dynamic per-shot
 erasure lists are Superfermion-only because PyMatching 2.4.0 exposes static
-weights only. Current weighted and erasure decode throughput is a known loss
-against PyMatching (1.16x-2.61x and 18.50x median-time ratios) and is recorded
-in `benchmarks/qec_scorecard/report.md`.
+weights only; against an exact ILP reference (SciPy/HiGHS) Superfermion matched
+the optimal cost on 100/100 dynamic-erasure shots. Across weighted, fixed- and
+dynamic-erasure and circuit-DEM workloads, the addendum's independent ILP and
+BP+OSD reference comparison reported accuracy parity 9/9 with exact ILP optimal
+cost on 1900/1900 cost-compared shots (plus a zero-disagreement certificate on
+620/620 circuit shots; BP+OSD was suboptimal on 34/2520 shots). All decoders
+share the 18 inherent ambiguous weight-2 patterns on the toric `L = 3` code
+(parity, not an SF defect). See `benchmarks/qec_scorecard/report.md` and
+`ADDENDUM_unmeasured_gaps.md`.
 
 ### CSS dual-sector decoding
 
@@ -341,13 +440,68 @@ batch = dem.decode_batch_dense([[0, 0], [1, 1]])
 print(batch.shape, dem.last_info["engine"])  # (2, 1) detector-graph-batch-dense
 ```
 
+`decode_with_info` also reports the exact matching `weight` for graphlike
+DEMs (the weighted path used by the native detector-graph decoder).
+
 On Stim rotated memory-Z circuits (`d = 3, 5, 7`, `rounds = d`, all four
 circuit noise channels set to `p`), the scorecard reports failure-count parity
-with PyMatching on 15/15 points (6 disagreements among 300,000 shots; identical
+with PyMatching on 15/15 points (0 disagreements among 300,000 shots; identical
 detector samples and DEM), with pooled measured LER `d = 3: 1.260e-2`,
 `d = 5: 1.003e-2`, `d = 7: 7.220e-3`; no literature threshold is claimed.
-Decode throughput is a known loss on 12/15 points, and PyMatching builds the
-circuit graph faster on 15/15 points.
+Decode throughput is a win on 14/15 points with 1 parity (SF/PyMatching
+median-time ratio 0.59x-0.91x on the original scorecard, and win 9/9 with
+0.70x-0.87x on the DeltaKit grid below). Build latency now uses 1 discarded
+warm-up build and 9 interleaved fresh builds per decoder in both scorecard
+scripts: on the original scorecard weighted builds are SF 0.03-0.26 ms vs
+PyMatching 0.21-0.36 ms, circuit-level builds are SF 0.9-29.3 ms vs
+PyMatching 1.1-34.6 ms (ratio 0.72x-1.62x, with PyMatching faster at 1/15
+points in that run), and erasure builds are 0.075 ms vs 0.240 ms; on the
+9-point DeltaKit grid SF wins 7 / parity 2 / loss 0 versus PyMatching
+(0.67x-0.97x) and win 9/9 versus DeltaKit (0.04x-0.07x). The addendum's
+threshold study measured identical failures and LER on 64/64 points (0
+disagreements) with finite-size pairwise crossings of 0.642% / 0.705% / 0.776%
+for `d = 3/5`, `5/7`, `7/9`, consistent with the ~0.7% circuit-level surface
+code threshold scale for this noise model (consistency check only, not a
+precision threshold claim).
+
+#### Head-to-head with DeltaKit
+
+`benchmarks/qec_scorecard/run_deltakit_scorecard.py` adds an independent
+head-to-head against DeltaKit's public offline `deltakit_decode.PyMatchingDecoder`
+(constructed from the same Stim DEM via
+`deltakit_core.decoding_graphs.dem_to_decoding_graph_and_logicals`) and against
+PyMatching, plus an exact parity-check matrix comparison with DeltaKit
+Explorer's `BivariateBicycleCode`. The checked-in run uses single-threaded
+20,000 shots per `(d, p)` point for `d = 3, 5, 7` and `p = 0.002, 0.004, 0.006`
+(9 points, 180,000 shots/decoder), 5 interleaved round-robin decode repeats,
+Stim 1.16.0, PyMatching 2.4.0, DeltaKit 0.10.2 / decode 0.9.2 / core 0.9.2 /
+explorer 0.9.4, on the same rotated-memory noise model:
+
+- **Accuracy:** failure counts equal on 9/9 points with 0/180,000 prediction
+  disagreements versus both PyMatching and DeltaKit's offline decoder (exact
+  McNemar `p = 1` at every point; accuracy parity).
+- **Decode throughput (single thread, median):** Superfermion wins 9/9 points
+  with SF/PyMatching ratio 0.70x-0.87x and SF/DeltaKit ratio 0.69x-0.82x
+  (0.25-19.62 us/shot).
+- **Builder latency (DEM to ready matcher):** medians of 9 interleaved fresh
+  builds after 1 discarded warm-up build per decoder. Superfermion wins 9/9
+  points against DeltaKit (0.04x-0.07x; DeltaKit's build includes NetworkX
+  graph conversion and cached matcher construction), and wins 7/9 with 2
+  parity and 0 losses against PyMatching (0.67x-0.97x).
+- **Bivariate-bicycle matrices:** exact `H_X`, `H_Z` and `k` equality with
+  DeltaKit Explorer on 5/5 presets (`[[72,12,6]]`, `[[90,8,10]]`,
+  `[[108,8,10]]`, `[[144,12,12]]`, `[[288,12,18]]`).
+
+Scope limits, stated explicitly in `deltakit_report.md`: only DeltaKit's
+offline `PyMatchingDecoder` is publicly comparable; DeltaKit cloud decoders
+(`deltakit.Client`) are proprietary, require credentials/network, and are not
+claimed against. DeltaKit's offline decoder exposes static graph probabilities
+only, so weighted and decode-time erasure comparisons are marked
+`not_comparable`. DeltaKit's DEM conversion collapses hyperedges and parallel
+mechanisms with differing observable masks, so the script checks
+representability before timing and marks non-representable DEMs
+`not_comparable` (all 9 rotated-memory points were representable). No
+literature threshold value is claimed.
 
 ## QEC Manager
 
@@ -373,8 +527,17 @@ print(f"Fidelity estimate: {workflow['fidelity_estimate']}")
 
 Registered code keys include `repetition`, `shor`, `steane`, `bacon_shor`,
 `css_generic`, `surface_2d`, `rotated_surface`, `hypercube_4d`, `toric_2d`,
-`color_code`, and `honeycomb`. `manager.get_code("rotated_surface", distance=3)`
-constructs the rotated planar patch.
+`color_code`, `honeycomb`, `four_qubit`, `five_qubit`, and `bivariate_bicycle`.
+`manager.get_code("rotated_surface", distance=3)` constructs the rotated planar
+patch, and `manager.get_code("bivariate_bicycle", l=12, m=6, ...)` constructs a
+custom bivariate bicycle code (its default parameters build the `n = 72`
+check matrices; use `BivariateBicycleCode.from_preset` to attach a literature
+distance label). `run_logical_lifecycle` accepts both CSS codes exposing
+`stabilizers()` and non-CSS codes exposing `pauli_stabilizers()`: CSS results
+include `syndrome_x`/`syndrome_z` and `code_type = "css"`, while `five_qubit`
+reports `syndrome_pauli` plus Pauli corrections and `code_type = "non-css"`.
+`simulate_fault_tolerant_workflow` works for all registered codes through
+`build()`.
 
 ## Rust Backend
 
@@ -410,44 +573,76 @@ module (the CSS and DEM classes dispatch to the native bindings).
   implemented in `sf-qec`; no external Blossom V library is used.
 - **Syndrome extraction circuits** — `build()` returns an `sf.Circuit`
   assembled from the code's check lists (one ancilla per check).
-- **Measured validation** — `tests/domain/test_qec*.py` (117 tests) and
-  `cargo test -p sf-qec --release` (40 tests, including 13 `native::` and 8
-  `detector_graph::` tests with exact-DP cross-checks of the Blossom matching)
-  cover toric `L=5` weight-2 exhaustively (1276 syndromes: 0 logical failures
-  for both decoders, every correction weight `<= 2`), toric `L=3` weight-2
-  against the 18 ambiguous weight-2 patterns, rotated surface `d=3` and `d=5`
-  single errors, even-distance rotated patches `d=2, 4`, Steane hypergraph
-  single errors, weighted brute-force equivalence, erasure theory, exhaustive
-  CSS X/Z/Y weight-`<= 2` decoding, circuit-level DEM decoding, high-defect
-  shots, and batch/fallback behavior. The checked-in scorecard
-  `benchmarks/qec_scorecard/report.md` (script `run_qec_scorecard.py`, raw
-  `results.json`) compares native decoders with PyMatching 2.4.0 and Stim
-  1.16.0; measured headline results:
+- **Measured validation** — `tests/domain/test_qec*.py` (10 modules, 252
+  tests) and `cargo test -p sf-qec --release` cover toric `L=5` weight-2
+  exhaustively (1276 syndromes: 0 logical failures for both decoders, every
+  correction weight `<= 2`), toric `L=3` weight-2 against the 18 ambiguous
+  weight-2 patterns, rotated surface `d=3` and `d=5` single errors,
+  even-distance rotated patches `d=2, 4`, Steane hypergraph single errors,
+  weighted brute-force equivalence and weighted Union-Find exact matching,
+  erasure theory, exhaustive CSS X/Z/Y weight-`<= 2` decoding, circuit-level
+  DEM decoding and exact matching-weight reporting, high-defect shots, the
+  extended `[[4,2,2]]`/`[[5,1,3]]`/bivariate-bicycle codes (including the
+  non-CSS five-qubit lifecycle with stabilizer measurement simulation and
+  bivariate-bicycle single/pair-move local-optimality checks), and
+  batch/fallback behavior. The checked-in scorecards (`benchmarks/qec_scorecard/report.md`,
+  `ADDENDUM_unmeasured_gaps.md`, `deltakit_report.md`; scripts
+  `run_qec_scorecard.py` and `run_deltakit_scorecard.py`, raw JSON alongside)
+  compare the native decoders with PyMatching 2.4.0, Stim 1.16.0, exact ILP
+  (SciPy/HiGHS), official `ldpc` BP+OSD 2.4.1 and DeltaKit 0.10.2
+  (decode/core 0.9.2, explorer 0.9.4); measured headline results:
   - **Code capacity** (rotated `d = 3..13`, `p = 0.02..0.10`, 20,000
-    shots/point, 600,000 shots/decoder, single-threaded): native MWPM matched
-    PyMatching failure counts on 30/30 points with 0/600,000 prediction
-    disagreements (parity); PyMatching was faster with SF/PM median-time ratio
-    1.05x-20.39x (statuses: win=0, parity=1, loss=29/30); Union-Find had
-    parity on 14/30 points and significant LER losses on 16/30, and was slower
-    on 30/30 (4.99x-153.66x).
+    shots/point, 600,000 shots/decoder, single-threaded): native MWPM and
+    Union-Find both matched PyMatching failure counts on 30/30 points with
+    0/600,000 prediction disagreements (accuracy parity). Throughput: MWPM
+    wins 29 / parity 1 / loss 0 with SF/PM median-time ratio 0.57x-0.98x;
+    Union-Find wins 29 / parity 1 / loss 0 with ratio 0.34x-0.91x (single timed
+    run; ratios vary run-to-run). Even-distance rotated patches (`d = 4, 6, 8, 10`, 20
+    points) add accuracy 6 win / 14 parity / 0 loss and throughput 20/20 wins
+    for both decoders; a formal MILP distance proof verified the claimed
+    distance for rotated `d = 3..10` and toric `L = 3..7`.
   - **Weighted** (rotated `d = 3, 5, 7`; toric `L = 3, 5, 7`; 20,000
-    shots/point, 120,000 shots/decoder): failure-count parity 6/6, 0/120,000
-    disagreements; throughput loss 6/6 (1.16x-2.61x).
-  - **Circuit-level Stim DEM** (`d = 3, 5, 7`, `p = 0.002..0.006`, 20,000
-    shots/point, 100,000 shots/distance/decoder): parity 15/15 with 6/300,000
-    prediction disagreements; pooled LER `d = 3` 1.260e-2, `d = 5` 1.003e-2,
-    `d = 7` 7.220e-3; decode statuses win=1, parity=2, loss=12/15
-    (0.88x-39.21x) and build-time loss 15/15 (2.46x-8.27x).
+    shots/point, 120,000 shots/decoder): failure-count parity 6/6,
+    0/120,000 disagreements; throughput win 6/6 (0.16x-0.60x).
+  - **Circuit-level Stim DEM** (original scorecard `d = 3, 5, 7`,
+    `p = 0.002..0.006`, 100,000 shots/distance/decoder; DeltaKit scorecard
+    same 3x3 grid at 20,000 shots/point, 180,000 shots/decoder): accuracy
+    parity on 15/15 (0/300,000 disagreements, pooled LER `d = 3` 1.260e-2,
+    `d = 5` 1.003e-2, `d = 7` 7.220e-3) and on 9/9 versus both PyMatching and
+    DeltaKit's offline decoder (0/180,000 disagreements each). Throughput on
+    the DeltaKit grid: win 9/9 versus PyMatching (0.70x-0.87x) and win 9/9
+    versus DeltaKit (0.69x-0.82x); the original scorecard separately reports
+    win 14 / parity 1 versus PyMatching (0.59x-0.91x). Build latency uses
+    medians of 9 interleaved fresh builds after 1 warm-up build per decoder in
+    both scorecards: on the DeltaKit grid SF wins 7 / parity 2 / loss 0 versus
+    PyMatching (0.67x-0.97x) and wins 9/9 versus DeltaKit (0.04x-0.07x); on
+    the original circuit grid SF/PM build ratio is 0.72x-1.62x over 15 points
+    (1 PyMatching build win in that run). Threshold: identical
+    failures/LER on 64/64
+    points, pairwise crossings 0.642% / 0.705% / 0.776% (consistency check
+    only). Independent exact ILP / BP+OSD references: accuracy parity 9/9, SF
+    matched the ILP optimal cost on 1900/1900 cost-compared shots plus a
+    zero-disagreement certificate on 620/620 circuit shots; BP+OSD was
+    suboptimal on 34/2520 shots.
   - **Erasure** (Toric `L = 5`, 4 erased qubits with P(X) = 0.5, 20,000
     shots): SF erasure-aware 353 failures (LER 1.765e-2) vs no-erasure context
     1131 (5.655e-2), equal to static zero-weight PyMatching (0/20,000
-    disagreements); throughput loss 18.50x. Dynamic per-shot erasure lists are
-    SF-only and not comparable in PyMatching 2.4.0.
+    disagreements); throughput win (SF/PM median-time ratio 0.36x; SF erasure
+    27.477 ms median vs 32.804 ms no-erasure). Dynamic
+    per-shot erasure lists are SF-only (PyMatching 2.4.0 static weights
+    only); SF matched exact ILP cost on 100/100 dynamic-erasure shots. OS
+    peak memory dense-vs-legacy ratio on WSL2 Linux was 0.701x.
   - **Single-shot Python loop** (`d = 3, 5, 7`, 2000 shots each): parity 3/3
-    with 0/6000 disagreements; latency loss 3/3 (1.76x-2.20x).
-  - **Batch / memory / threads**: dense `decode_batch_dense` 8.08x faster than
-    the legacy list path (bit-identical, 1.0 MB vs 8.1 MB `tracemalloc`,
-    OS peak working set 95.9 MB vs 119.5 MB, incremental 2.8 MB vs 23.9 MB);
-    Rayon 8-thread speedups 2.35x / 1.90x / 2.54x (sublinear); `last_info`
+    with 0/6000 disagreements; latency win 3/3 (0.24x-0.32x).
+  - **DeltaKit code matrices**: exact `H_X`, `H_Z`, `k` equality with
+    DeltaKit Explorer on 5/5 bivariate-bicycle presets. DeltaKit cloud
+    decoders (proprietary service) and DeltaKit offline weighted/erasure
+    decoding (not exposed) are not comparable and not claimed.
+  - **Batch / memory / threads**: dense `decode_batch_dense` 17.31x faster than
+    the legacy list path (16.1 ms vs 278.2 ms median, bit-identical, 336 B vs
+    8.1 MB `tracemalloc`; batch-level OS peak working set 94.5 MB vs 120.1 MB,
+    incremental 1.34 MB vs 24.4 MB); Rayon 8-thread speedups 3.02x / 2.77x /
+    2.36x (sublinear), fixed-erasure dense 4.24x at 8 threads, and ~1.0x for
+    the Python-loop single-shot and per-shot varying erasure paths; `last_info`
     `engine` values `native-graph-batch-dense`, `detector-graph-batch-dense`,
-    `css-batch-dense`.
+    `css-batch-dense`, plus `weighted: True` when weights are configured.

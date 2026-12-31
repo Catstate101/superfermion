@@ -1246,15 +1246,22 @@ class TestMidCircuit:
         assert any(g.condition == (0, 1) for g in bound._gates)
 
     def test_requires_finite_shots_sv_or_mps_cpu(self):
-        """Dynamic circuits need shots > 0 and statevector|mps on CPU;
-        stabilizer / density_matrix stay rejected with clean errors."""
+        """Dynamic circuits need shots > 0 and statevector|mps|stabilizer on CPU;
+        density_matrix stays rejected with clean errors."""
         circuit = Circuit(1).h(0).measure(0, 0).h(0)
         with pytest.raises(RuntimeError):
             sf.run(circuit, shots=0)
         with pytest.raises(RuntimeError):
-            sf.run(circuit, shots=10, method="stabilizer")
-        with pytest.raises(RuntimeError):
             sf.run(circuit, shots=10, method="density_matrix")
+        # method='stabilizer' mid-circuit trajectories are supported via the
+        # pure-Python Clifford tableau (per-shot measure/reset/feed-forward).
+        stab = sf.run(circuit, shots=10, method="stabilizer")
+        assert stab.metadata["method"] == "stabilizer"
+        assert stab.metadata["backend"] == "python-stabilizer"
+        assert stab.metadata.get("dynamic") is True
+        assert sum(stab.counts.values()) == 10
+        with pytest.raises(RuntimeError):
+            sf.run(circuit, shots=0, method="stabilizer")
         # method='mps' mid-circuit trajectories are now supported (bond-capped)
         res = sf.run(circuit, shots=10, method="mps")
         assert res.metadata["method"] == "mps"

@@ -1,0 +1,4176 @@
+{
+  "environment": {
+    "timestamp_utc": "2026-12-29T19:24:28.127301+00:00",
+    "python": "3.13.3",
+    "python_executable": "C:\\Users\\ASUS\\OneDrive\\Desktop\\sfdocs\\_deltakit_venv\\Scripts\\python.exe",
+    "platform": "Windows-11-10.0.26100-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+    "cpu_count": 8,
+    "numpy": "2.5.5",
+    "pymatching": "2.4.0",
+    "pymatching_import_error": null,
+    "stim": "1.16.0",
+    "stim_import_error": null,
+    "thread_env": {
+      "RAYON_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1"
+    },
+    "superfermion_version": "0.1.32",
+    "superfermion_metadata_version": null,
+    "sf_core_path": "C:\\Users\\ASUS\\OneDrive\\Desktop\\sfdocs\\superfermion\\superfermion\\_sf_core.pyd",
+    "sf_core_sha256": "aaa40a2ee0b4c18894e41f2716b1d48829ddc7f99683c4142c708fd1fd95d171",
+    "git_head": "60f4ed4",
+    "git_dirty_entries": 618,
+    "deltakit": "0.10.2",
+    "deltakit_decode": "0.9.2",
+    "deltakit_core": "0.9.2",
+    "deltakit_explorer": "0.9.4",
+    "deltakit_decode_import_error": null,
+    "deltakit_explorer_import_error": null
+  },
+  "config": {
+    "shots": 20000,
+    "repeats": 5,
+    "warmup": 256,
+    "build_repeats": 9,
+    "build_warmup": 1,
+    "seed": 20261229,
+    "distances": [
+      3,
+      5,
+      7
+    ],
+    "ps": [
+      0.002,
+      0.004,
+      0.006
+    ]
+  },
+  "rows": [
+    {
+      "distance": 3,
+      "rounds": 3,
+      "p": 0.002,
+      "seed": 21023229,
+      "shots": 20000,
+      "n_detectors": 24,
+      "n_observables": 1,
+      "dem_stats": {
+        "n_detectors": 24,
+        "n_observables": 1,
+        "error_instructions": 286,
+        "components": 556,
+        "zero_detector_components": 0,
+        "merged_groups": 78,
+        "edges": 78,
+        "engine": "detector-graph-mwpm",
+        "auto_undecomposed": false
+      },
+      "dem_deltakit_representability": {
+        "representable": true,
+        "components": 556,
+        "graphlike_edges": 78,
+        "hyperedges": 0,
+        "parallel_mask_conflicts": 0
+      },
+      "mean_defects": 0.59295,
+      "max_defects": 9,
+      "decoders": {
+        "sf_detector_graph": {
+          "failures": 57,
+          "ler": 0.00285,
+          "wilson_95": [
+            0.0022005830784487227,
+            0.0036903583721361066
+          ],
+          "failed_shots": 0,
+          "engine": "detector-graph-batch-dense",
+          "native_decoded": 20000,
+          "timing": {
+            "repeats": 5,
+            "median_ms": 4.96240000029502,
+            "min_ms": 2.995500000906759,
+            "max_ms": 5.6227999994007405,
+            "us_per_shot": 0.24812000001475099,
+            "all_ms": [
+              4.96240000029502,
+              5.6227999994007405,
+              5.408900000475114,
+              3.898299999491428,
+              2.995500000906759
+            ]
+          },
+          "build_ms": 1.4744000000064261,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 1.4744000000064261,
+            "min_ms": 0.9665999987191753,
+            "max_ms": 2.749900000708294,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              2.065200000288314,
+              0.9665999987191753,
+              1.4744000000064261,
+              1.2500000011641532,
+              2.749900000708294,
+              1.627399999051704,
+              1.8139999992854428,
+              1.12989999979618,
+              1.3282999989314703
+            ]
+          }
+        },
+        "pymatching": {
+          "failures": 57,
+          "ler": 0.00285,
+          "wilson_95": [
+            0.0022005830784487227,
+            0.0036903583721361066
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 6.600099999559461,
+            "min_ms": 5.259699999442091,
+            "max_ms": 8.283299999675364,
+            "us_per_shot": 0.33000499997797306,
+            "all_ms": [
+              5.339200000889832,
+              5.259699999442091,
+              6.622500000958098,
+              8.283299999675364,
+              6.600099999559461
+            ]
+          },
+          "build_ms": 2.006900000196765,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 2.006900000196765,
+            "min_ms": 1.5352000009443145,
+            "max_ms": 3.44530000074883,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              1.6286000009131385,
+              2.776100000119186,
+              1.6496999996888917,
+              2.006900000196765,
+              2.5585999992472352,
+              3.44530000074883,
+              1.767699999618344,
+              2.082900000459631,
+              1.5352000009443145
+            ]
+          }
+        },
+        "deltakit_offline_pymatching": {
+          "status": "measured",
+          "error": null,
+          "failures": 57,
+          "ler": 0.00285,
+          "wilson_95": [
+            0.0022005830784487227,
+            0.0036903583721361066
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 7.2173999997176,
+            "min_ms": 4.843599999730941,
+            "max_ms": 9.155600000667619,
+            "us_per_shot": 0.36086999998588,
+            "all_ms": [
+              9.155600000667619,
+              7.130399999368819,
+              4.843599999730941,
+              7.2173999997176,
+              7.512000000133412
+            ]
+          },
+          "build_ms": 25.50390000033076,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 25.50390000033076,
+            "min_ms": 22.98289999998815,
+            "max_ms": 29.170300000259886,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              25.37990000018908,
+              25.50390000033076,
+              22.98289999998815,
+              25.166699999317643,
+              29.170300000259886,
+              28.554200000144192,
+              29.00459999909799,
+              22.99270000003162,
+              26.714899999205954
+            ]
+          },
+          "n_logicals": 1
+        }
+      },
+      "comparisons": {
+        "sf_vs_pymatching": {
+          "failures_a": 57,
+          "failures_b": 57,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "sf_vs_deltakit": {
+          "failures_a": 57,
+          "failures_b": 57,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "pymatching_vs_deltakit": {
+          "failures_a": 57,
+          "failures_b": 57,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "throughput_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.7518673960434307,
+          "speedup_pymatching_over_sf": 1.3300217634948974,
+          "status": "win"
+        },
+        "throughput_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.6875606174646254,
+          "speedup_deltakit_over_sf": 1.4544172173320404,
+          "status": "win"
+        },
+        "build_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.7346654042861476,
+          "speedup_pymatching_over_sf": 1.3611638633939354,
+          "status": "win"
+        },
+        "build_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.05781076619604471,
+          "speedup_deltakit_over_sf": 17.297816060919427,
+          "status": "win"
+        },
+        "logical_prediction_disagreements_sf_vs_pymatching": 0
+      }
+    },
+    {
+      "distance": 3,
+      "rounds": 3,
+      "p": 0.004,
+      "seed": 21025229,
+      "shots": 20000,
+      "n_detectors": 24,
+      "n_observables": 1,
+      "dem_stats": {
+        "n_detectors": 24,
+        "n_observables": 1,
+        "error_instructions": 286,
+        "components": 556,
+        "zero_detector_components": 0,
+        "merged_groups": 78,
+        "edges": 78,
+        "engine": "detector-graph-mwpm",
+        "auto_undecomposed": false
+      },
+      "dem_deltakit_representability": {
+        "representable": true,
+        "components": 556,
+        "graphlike_edges": 78,
+        "hyperedges": 0,
+        "parallel_mask_conflicts": 0
+      },
+      "mean_defects": 1.12995,
+      "max_defects": 10,
+      "decoders": {
+        "sf_detector_graph": {
+          "failures": 235,
+          "ler": 0.01175,
+          "wilson_95": [
+            0.010347532370722064,
+            0.013339990838064104
+          ],
+          "failed_shots": 0,
+          "engine": "detector-graph-batch-dense",
+          "native_decoded": 20000,
+          "timing": {
+            "repeats": 5,
+            "median_ms": 10.486799999853247,
+            "min_ms": 5.428799999208422,
+            "max_ms": 13.081099999908474,
+            "us_per_shot": 0.5243399999926623,
+            "all_ms": [
+              11.225000000194996,
+              13.081099999908474,
+              10.330600000088452,
+              10.486799999853247,
+              5.428799999208422
+            ]
+          },
+          "build_ms": 1.8001999997068197,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 1.8001999997068197,
+            "min_ms": 0.8985999993456062,
+            "max_ms": 2.363199999308563,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              1.3223999994806945,
+              1.8254999995406251,
+              2.040699999270146,
+              1.3759999983449234,
+              0.8985999993456062,
+              1.3240999996924074,
+              1.8001999997068197,
+              2.363199999308563,
+              2.031699999861303
+            ]
+          }
+        },
+        "pymatching": {
+          "failures": 235,
+          "ler": 0.01175,
+          "wilson_95": [
+            0.010347532370722064,
+            0.013339990838064104
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 12.004800000795512,
+            "min_ms": 9.683000000222819,
+            "max_ms": 14.529800000673276,
+            "us_per_shot": 0.6002400000397756,
+            "all_ms": [
+              14.529800000673276,
+              12.004800000795512,
+              9.683000000222819,
+              11.490700000649667,
+              12.599100000443286
+            ]
+          },
+          "build_ms": 1.8612000003486173,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 1.8612000003486173,
+            "min_ms": 1.4762999999220483,
+            "max_ms": 2.473200000167708,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              1.4811000000918284,
+              1.8612000003486173,
+              2.391100000750157,
+              2.238799999759067,
+              1.7463000003772322,
+              1.4762999999220483,
+              2.473200000167708,
+              1.8965999988722615,
+              1.6287999987980584
+            ]
+          }
+        },
+        "deltakit_offline_pymatching": {
+          "status": "measured",
+          "error": null,
+          "failures": 235,
+          "ler": 0.01175,
+          "wilson_95": [
+            0.010347532370722064,
+            0.013339990838064104
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 13.202899999669171,
+            "min_ms": 12.435700000423822,
+            "max_ms": 19.48650000122143,
+            "us_per_shot": 0.6601449999834585,
+            "all_ms": [
+              12.74090000151773,
+              13.202899999669171,
+              19.48650000122143,
+              13.451400000121794,
+              12.435700000423822
+            ]
+          },
+          "build_ms": 27.44669999992766,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 27.44669999992766,
+            "min_ms": 22.258499999225023,
+            "max_ms": 36.41749999951571,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              33.55529999862483,
+              24.94939999996859,
+              22.258499999225023,
+              29.97009999853617,
+              24.06379999956698,
+              24.09789999910572,
+              28.17700000014156,
+              36.41749999951571,
+              27.44669999992766
+            ]
+          },
+          "n_logicals": 1
+        }
+      },
+      "comparisons": {
+        "sf_vs_pymatching": {
+          "failures_a": 235,
+          "failures_b": 235,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "sf_vs_deltakit": {
+          "failures_a": 235,
+          "failures_b": 235,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "pymatching_vs_deltakit": {
+          "failures_a": 235,
+          "failures_b": 235,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "throughput_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.8735505796979813,
+          "speedup_pymatching_over_sf": 1.1447534043715442,
+          "status": "win"
+        },
+        "throughput_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.7942800445444574,
+          "speedup_deltakit_over_sf": 1.2590017927159796,
+          "status": "win"
+        },
+        "build_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.9672254456101591,
+          "speedup_pymatching_over_sf": 1.033885124237158,
+          "status": "parity"
+        },
+        "build_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.06558894146515117,
+          "speedup_deltakit_over_sf": 15.246472616596837,
+          "status": "win"
+        },
+        "logical_prediction_disagreements_sf_vs_pymatching": 0
+      }
+    },
+    {
+      "distance": 3,
+      "rounds": 3,
+      "p": 0.006,
+      "seed": 21027229,
+      "shots": 20000,
+      "n_detectors": 24,
+      "n_observables": 1,
+      "dem_stats": {
+        "n_detectors": 24,
+        "n_observables": 1,
+        "error_instructions": 286,
+        "components": 556,
+        "zero_detector_components": 0,
+        "merged_groups": 78,
+        "edges": 78,
+        "engine": "detector-graph-mwpm",
+        "auto_undecomposed": false
+      },
+      "dem_deltakit_representability": {
+        "representable": true,
+        "components": 556,
+        "graphlike_edges": 78,
+        "hyperedges": 0,
+        "parallel_mask_conflicts": 0
+      },
+      "mean_defects": 1.6521,
+      "max_defects": 12,
+      "decoders": {
+        "sf_detector_graph": {
+          "failures": 464,
+          "ler": 0.0232,
+          "wilson_95": [
+            0.021203439529004595,
+            0.025379686054096767
+          ],
+          "failed_shots": 0,
+          "engine": "detector-graph-batch-dense",
+          "native_decoded": 20000,
+          "timing": {
+            "repeats": 5,
+            "median_ms": 12.059699998644646,
+            "min_ms": 10.566400000243448,
+            "max_ms": 12.703399999736575,
+            "us_per_shot": 0.6029849999322323,
+            "all_ms": [
+              11.353400001098635,
+              10.566400000243448,
+              12.059699998644646,
+              12.630699999135686,
+              12.703399999736575
+            ]
+          },
+          "build_ms": 1.1070999989897246,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 1.1070999989897246,
+            "min_ms": 0.9181999994325452,
+            "max_ms": 2.5359999999636784,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              1.283999999941443,
+              1.908700000058161,
+              0.931700000364799,
+              1.1070999989897246,
+              1.518900000519352,
+              0.9649000003264518,
+              0.9181999994325452,
+              1.0208999992755707,
+              2.5359999999636784
+            ]
+          }
+        },
+        "pymatching": {
+          "failures": 464,
+          "ler": 0.0232,
+          "wilson_95": [
+            0.021203439529004595,
+            0.025379686054096767
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 16.38999999886437,
+            "min_ms": 16.100900000310503,
+            "max_ms": 19.787200000791927,
+            "us_per_shot": 0.8194999999432184,
+            "all_ms": [
+              16.100900000310503,
+              19.787200000791927,
+              16.488200000821962,
+              16.35060000080557,
+              16.38999999886437
+            ]
+          },
+          "build_ms": 1.6608000005362555,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 1.6608000005362555,
+            "min_ms": 1.0937999995803693,
+            "max_ms": 3.038300001207972,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              2.11949999902572,
+              3.038300001207972,
+              1.1823999993794132,
+              2.7539999991859077,
+              1.6608000005362555,
+              1.1918000000150641,
+              1.0937999995803693,
+              1.4835000001767185,
+              1.9703999987541465
+            ]
+          }
+        },
+        "deltakit_offline_pymatching": {
+          "status": "measured",
+          "error": null,
+          "failures": 464,
+          "ler": 0.0232,
+          "wilson_95": [
+            0.021203439529004595,
+            0.025379686054096767
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 16.52300000023388,
+            "min_ms": 16.170800001418684,
+            "max_ms": 19.642600000224775,
+            "us_per_shot": 0.8261500000116939,
+            "all_ms": [
+              16.29479999974137,
+              16.52300000023388,
+              19.642600000224775,
+              16.170800001418684,
+              17.642399998294422
+            ]
+          },
+          "build_ms": 21.754700001110905,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 21.754700001110905,
+            "min_ms": 20.29719999882218,
+            "max_ms": 27.068000001236214,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              23.572099999000784,
+              21.754700001110905,
+              20.438800000192714,
+              23.64780000061728,
+              21.002600000429084,
+              27.068000001236214,
+              23.112099999707425,
+              21.64459999949031,
+              20.29719999882218
+            ]
+          },
+          "n_logicals": 1
+        }
+      },
+      "comparisons": {
+        "sf_vs_pymatching": {
+          "failures_a": 464,
+          "failures_b": 464,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "sf_vs_deltakit": {
+          "failures_a": 464,
+          "failures_b": 464,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "pymatching_vs_deltakit": {
+          "failures_a": 464,
+          "failures_b": 464,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "throughput_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.7357962171739011,
+          "speedup_pymatching_over_sf": 1.3590719504387665,
+          "status": "win"
+        },
+        "throughput_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.7298735095608512,
+          "speedup_deltakit_over_sf": 1.3701004172650106,
+          "status": "win"
+        },
+        "build_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.6666064538970696,
+          "speedup_pymatching_over_sf": 1.5001354909690232,
+          "status": "win"
+        },
+        "build_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.05089015242376086,
+          "speedup_deltakit_over_sf": 19.65016712217775,
+          "status": "win"
+        },
+        "logical_prediction_disagreements_sf_vs_pymatching": 0
+      }
+    },
+    {
+      "distance": 5,
+      "rounds": 5,
+      "p": 0.002,
+      "seed": 21043229,
+      "shots": 20000,
+      "n_detectors": 120,
+      "n_observables": 1,
+      "dem_stats": {
+        "n_detectors": 120,
+        "n_observables": 1,
+        "error_instructions": 1953,
+        "components": 3706,
+        "zero_detector_components": 0,
+        "merged_groups": 502,
+        "edges": 502,
+        "engine": "detector-graph-mwpm",
+        "auto_undecomposed": false
+      },
+      "dem_deltakit_representability": {
+        "representable": true,
+        "components": 3706,
+        "graphlike_edges": 502,
+        "hyperedges": 0,
+        "parallel_mask_conflicts": 0
+      },
+      "mean_defects": 3.46,
+      "max_defects": 20,
+      "decoders": {
+        "sf_detector_graph": {
+          "failures": 25,
+          "ler": 0.00125,
+          "wilson_95": [
+            0.000846860719483259,
+            0.0018446952464811046
+          ],
+          "failed_shots": 0,
+          "engine": "detector-graph-batch-dense",
+          "native_decoded": 20000,
+          "timing": {
+            "repeats": 5,
+            "median_ms": 30.915300001652213,
+            "min_ms": 27.082700000391924,
+            "max_ms": 33.50030000001425,
+            "us_per_shot": 1.5457650000826106,
+            "all_ms": [
+              31.12879999935103,
+              33.50030000001425,
+              30.915300001652213,
+              27.082700000391924,
+              30.677200000354787
+            ]
+          },
+          "build_ms": 8.605499999248423,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 8.605499999248423,
+            "min_ms": 7.147399999666959,
+            "max_ms": 10.87539999934961,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              8.15350000084436,
+              7.147399999666959,
+              8.328199999596109,
+              8.446600000752369,
+              10.87539999934961,
+              8.605499999248423,
+              8.957400001236238,
+              8.818700000119861,
+              9.868200000710203
+            ]
+          }
+        },
+        "pymatching": {
+          "failures": 25,
+          "ler": 0.00125,
+          "wilson_95": [
+            0.000846860719483259,
+            0.0018446952464811046
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 40.144900000086636,
+            "min_ms": 39.32820000045467,
+            "max_ms": 46.00879999998142,
+            "us_per_shot": 2.007245000004332,
+            "all_ms": [
+              45.52409999996598,
+              39.97270000036224,
+              39.32820000045467,
+              46.00879999998142,
+              40.144900000086636
+            ]
+          },
+          "build_ms": 9.6149000000878,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 9.6149000000878,
+            "min_ms": 8.560700000089128,
+            "max_ms": 11.627500000031432,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              11.627500000031432,
+              8.619400001407485,
+              9.616100000130245,
+              9.587099999407656,
+              9.243900000001304,
+              10.289399999237503,
+              8.560700000089128,
+              11.611800000537187,
+              9.6149000000878
+            ]
+          }
+        },
+        "deltakit_offline_pymatching": {
+          "status": "measured",
+          "error": null,
+          "failures": 25,
+          "ler": 0.00125,
+          "wilson_95": [
+            0.000846860719483259,
+            0.0018446952464811046
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 39.49790000115172,
+            "min_ms": 37.329000000681845,
+            "max_ms": 41.86429999936081,
+            "us_per_shot": 1.974895000057586,
+            "all_ms": [
+              39.34520000075281,
+              41.86429999936081,
+              39.49790000115172,
+              37.329000000681845,
+              40.76600000007602
+            ]
+          },
+          "build_ms": 154.80630000092788,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 154.80630000092788,
+            "min_ms": 148.01960000113468,
+            "max_ms": 165.6648000007408,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              165.6648000007408,
+              160.14580000046408,
+              160.66219999993336,
+              162.0173999999679,
+              148.01960000113468,
+              151.1724999982107,
+              149.2567000004783,
+              153.00070000012056,
+              154.80630000092788
+            ]
+          },
+          "n_logicals": 1
+        }
+      },
+      "comparisons": {
+        "sf_vs_pymatching": {
+          "failures_a": 25,
+          "failures_b": 25,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "sf_vs_deltakit": {
+          "failures_a": 25,
+          "failures_b": 25,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "pymatching_vs_deltakit": {
+          "failures_a": 25,
+          "failures_b": 25,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "throughput_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.7700928387313332,
+          "speedup_pymatching_over_sf": 1.2985447334472304,
+          "status": "win"
+        },
+        "throughput_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.7827074350978344,
+          "speedup_deltakit_over_sf": 1.2776165846374068,
+          "status": "win"
+        },
+        "build_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.8950171087759456,
+          "speedup_pymatching_over_sf": 1.1172970775582518,
+          "status": "win"
+        },
+        "build_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.055588822930312545,
+          "speedup_deltakit_over_sf": 17.98922782109676,
+          "status": "win"
+        },
+        "logical_prediction_disagreements_sf_vs_pymatching": 0
+      }
+    },
+    {
+      "distance": 5,
+      "rounds": 5,
+      "p": 0.004,
+      "seed": 21045229,
+      "shots": 20000,
+      "n_detectors": 120,
+      "n_observables": 1,
+      "dem_stats": {
+        "n_detectors": 120,
+        "n_observables": 1,
+        "error_instructions": 1953,
+        "components": 3706,
+        "zero_detector_components": 0,
+        "merged_groups": 502,
+        "edges": 502,
+        "engine": "detector-graph-mwpm",
+        "auto_undecomposed": false
+      },
+      "dem_deltakit_representability": {
+        "representable": true,
+        "components": 3706,
+        "graphlike_edges": 502,
+        "hyperedges": 0,
+        "parallel_mask_conflicts": 0
+      },
+      "mean_defects": 6.7403,
+      "max_defects": 25,
+      "decoders": {
+        "sf_detector_graph": {
+          "failures": 141,
+          "ler": 0.00705,
+          "wilson_95": [
+            0.005981362480713051,
+            0.0083079658670005
+          ],
+          "failed_shots": 0,
+          "engine": "detector-graph-batch-dense",
+          "native_decoded": 20000,
+          "timing": {
+            "repeats": 5,
+            "median_ms": 64.29519999983313,
+            "min_ms": 58.388100000229315,
+            "max_ms": 80.30320000034408,
+            "us_per_shot": 3.2147599999916565,
+            "all_ms": [
+              64.29519999983313,
+              66.50850000005448,
+              60.50319999849307,
+              58.388100000229315,
+              80.30320000034408
+            ]
+          },
+          "build_ms": 8.95920000039041,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 8.95920000039041,
+            "min_ms": 7.030899998426321,
+            "max_ms": 12.411399999109562,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              8.444399998552399,
+              8.384300001125666,
+              7.030899998426321,
+              11.392399999749614,
+              10.429199999634875,
+              7.982500001162407,
+              8.95920000039041,
+              9.812000000238186,
+              12.411399999109562
+            ]
+          }
+        },
+        "pymatching": {
+          "failures": 141,
+          "ler": 0.00705,
+          "wilson_95": [
+            0.005981362480713051,
+            0.0083079658670005
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 87.26849999948172,
+            "min_ms": 86.05780000107188,
+            "max_ms": 90.4221000000689,
+            "us_per_shot": 4.363424999974086,
+            "all_ms": [
+              89.62459999929706,
+              86.7644999998447,
+              90.4221000000689,
+              87.26849999948172,
+              86.05780000107188
+            ]
+          },
+          "build_ms": 9.946700000000419,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 9.946700000000419,
+            "min_ms": 9.014200000819983,
+            "max_ms": 11.131100000056904,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              9.793799999897601,
+              10.469499999089749,
+              10.859199999686098,
+              9.014200000819983,
+              9.33449999865843,
+              11.131100000056904,
+              9.946700000000419,
+              10.449900000821799,
+              9.904900000037742
+            ]
+          }
+        },
+        "deltakit_offline_pymatching": {
+          "status": "measured",
+          "error": null,
+          "failures": 141,
+          "ler": 0.00705,
+          "wilson_95": [
+            0.005981362480713051,
+            0.0083079658670005
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 84.38100000057602,
+            "min_ms": 83.28269999947224,
+            "max_ms": 87.4242999998387,
+            "us_per_shot": 4.219050000028801,
+            "all_ms": [
+              83.83270000012999,
+              87.4242999998387,
+              83.28269999947224,
+              84.38100000057602,
+              84.67149999887624
+            ]
+          },
+          "build_ms": 155.47140000126092,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 155.47140000126092,
+            "min_ms": 150.17579999948794,
+            "max_ms": 164.39600000012433,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              156.22660000008182,
+              158.5233000005246,
+              164.39600000012433,
+              155.47140000126092,
+              151.60300000025018,
+              150.17579999948794,
+              157.40460000051826,
+              154.63509999972302,
+              151.83090000027732
+            ]
+          },
+          "n_logicals": 1
+        }
+      },
+      "comparisons": {
+        "sf_vs_pymatching": {
+          "failures_a": 141,
+          "failures_b": 141,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "sf_vs_deltakit": {
+          "failures_a": 141,
+          "failures_b": 141,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "pymatching_vs_deltakit": {
+          "failures_a": 141,
+          "failures_b": 141,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "throughput_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.7367515197375338,
+          "speedup_pymatching_over_sf": 1.3573097214054581,
+          "status": "win"
+        },
+        "throughput_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.7619630011423688,
+          "speedup_deltakit_over_sf": 1.3123996814815884,
+          "status": "win"
+        },
+        "build_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.9007208421275431,
+          "speedup_pymatching_over_sf": 1.110221894763704,
+          "status": "parity"
+        },
+        "build_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.05762603282866012,
+          "speedup_deltakit_over_sf": 17.353268148326414,
+          "status": "win"
+        },
+        "logical_prediction_disagreements_sf_vs_pymatching": 0
+      }
+    },
+    {
+      "distance": 5,
+      "rounds": 5,
+      "p": 0.006,
+      "seed": 21047229,
+      "shots": 20000,
+      "n_detectors": 120,
+      "n_observables": 1,
+      "dem_stats": {
+        "n_detectors": 120,
+        "n_observables": 1,
+        "error_instructions": 1953,
+        "components": 3706,
+        "zero_detector_components": 0,
+        "merged_groups": 502,
+        "edges": 502,
+        "engine": "detector-graph-mwpm",
+        "auto_undecomposed": false
+      },
+      "dem_deltakit_representability": {
+        "representable": true,
+        "components": 3706,
+        "graphlike_edges": 502,
+        "hyperedges": 0,
+        "parallel_mask_conflicts": 0
+      },
+      "mean_defects": 9.8531,
+      "max_defects": 32,
+      "decoders": {
+        "sf_detector_graph": {
+          "failures": 497,
+          "ler": 0.02485,
+          "wilson_95": [
+            0.02278211758273257,
+            0.027100374281383652
+          ],
+          "failed_shots": 0,
+          "engine": "detector-graph-batch-dense",
+          "native_decoded": 20000,
+          "timing": {
+            "repeats": 5,
+            "median_ms": 156.08959999917715,
+            "min_ms": 152.145299998665,
+            "max_ms": 163.49369999988994,
+            "us_per_shot": 7.804479999958858,
+            "all_ms": [
+              163.49369999988994,
+              152.145299998665,
+              159.79990000050748,
+              153.70830000028946,
+              156.08959999917715
+            ]
+          },
+          "build_ms": 10.786999999254476,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 10.786999999254476,
+            "min_ms": 9.642899998652865,
+            "max_ms": 25.826500001130626,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              25.826500001130626,
+              9.77009999951406,
+              10.752500000307919,
+              9.642899998652865,
+              10.874200001126155,
+              10.786999999254476,
+              11.377900000297814,
+              12.932699999510078,
+              10.548599999310682
+            ]
+          }
+        },
+        "pymatching": {
+          "failures": 497,
+          "ler": 0.02485,
+          "wilson_95": [
+            0.02278211758273257,
+            0.027100374281383652
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 187.4511000005441,
+            "min_ms": 180.5554000002303,
+            "max_ms": 194.52520000049844,
+            "us_per_shot": 9.372555000027205,
+            "all_ms": [
+              194.52520000049844,
+              180.5554000002303,
+              190.69130000025325,
+              183.192999998937,
+              187.4511000005441
+            ]
+          },
+          "build_ms": 13.456399999995483,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 13.456399999995483,
+            "min_ms": 10.331699999369448,
+            "max_ms": 15.82839999900898,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              15.82839999900898,
+              11.356699998941622,
+              11.331499999869266,
+              10.785599999508122,
+              10.331699999369448,
+              14.013399999385001,
+              15.325600001233397,
+              13.456399999995483,
+              15.468999999939115
+            ]
+          }
+        },
+        "deltakit_offline_pymatching": {
+          "status": "measured",
+          "error": null,
+          "failures": 497,
+          "ler": 0.02485,
+          "wilson_95": [
+            0.02278211758273257,
+            0.027100374281383652
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 191.3261000008788,
+            "min_ms": 187.60760000077426,
+            "max_ms": 197.2806000012497,
+            "us_per_shot": 9.56630500004394,
+            "all_ms": [
+              197.2806000012497,
+              191.3261000008788,
+              187.60760000077426,
+              192.73699999939709,
+              189.8959999998624
+            ]
+          },
+          "build_ms": 194.55220000054396,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 194.55220000054396,
+            "min_ms": 147.37129999957688,
+            "max_ms": 217.48640000078012,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              217.48640000078012,
+              163.04019999915909,
+              152.29069999986677,
+              147.37129999957688,
+              148.7237000001187,
+              194.55220000054396,
+              213.3107999998174,
+              209.3576999996003,
+              215.88990000054764
+            ]
+          },
+          "n_logicals": 1
+        }
+      },
+      "comparisons": {
+        "sf_vs_pymatching": {
+          "failures_a": 497,
+          "failures_b": 497,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "sf_vs_deltakit": {
+          "failures_a": 497,
+          "failures_b": 497,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "pymatching_vs_deltakit": {
+          "failures_a": 497,
+          "failures_b": 497,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "throughput_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.8326950335246049,
+          "speedup_pymatching_over_sf": 1.2009198562974872,
+          "status": "win"
+        },
+        "throughput_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.8158301454869995,
+          "speedup_deltakit_over_sf": 1.2257453411494899,
+          "status": "win"
+        },
+        "build_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.8016259920378479,
+          "speedup_pymatching_over_sf": 1.2474645407365808,
+          "status": "win"
+        },
+        "build_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.05544527380941627,
+          "speedup_deltakit_over_sf": 18.035802355983137,
+          "status": "win"
+        },
+        "logical_prediction_disagreements_sf_vs_pymatching": 0
+      }
+    },
+    {
+      "distance": 7,
+      "rounds": 7,
+      "p": 0.002,
+      "seed": 21063229,
+      "shots": 20000,
+      "n_detectors": 336,
+      "n_observables": 1,
+      "dem_stats": {
+        "n_detectors": 336,
+        "n_observables": 1,
+        "error_instructions": 6602,
+        "components": 11974,
+        "zero_detector_components": 0,
+        "merged_groups": 1558,
+        "edges": 1558,
+        "engine": "detector-graph-mwpm",
+        "auto_undecomposed": false
+      },
+      "dem_deltakit_representability": {
+        "representable": true,
+        "components": 11974,
+        "graphlike_edges": 1558,
+        "hyperedges": 0,
+        "parallel_mask_conflicts": 0
+      },
+      "mean_defects": 10.52895,
+      "max_defects": 39,
+      "decoders": {
+        "sf_detector_graph": {
+          "failures": 5,
+          "ler": 0.00025,
+          "wilson_95": [
+            0.00010678963454394949,
+            0.0005851504035326238
+          ],
+          "failed_shots": 0,
+          "engine": "detector-graph-batch-dense",
+          "native_decoded": 20000,
+          "timing": {
+            "repeats": 5,
+            "median_ms": 96.32919999967271,
+            "min_ms": 90.86899999965681,
+            "max_ms": 118.93190000046161,
+            "us_per_shot": 4.8164599999836355,
+            "all_ms": [
+              95.78909999981988,
+              90.86899999965681,
+              118.93190000046161,
+              100.24239999984275,
+              96.32919999967271
+            ]
+          },
+          "build_ms": 24.41999999973632,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 24.41999999973632,
+            "min_ms": 19.391399999221903,
+            "max_ms": 31.079300000783405,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              26.87540000079025,
+              31.079300000783405,
+              19.391399999221903,
+              26.357000000643893,
+              19.405099999858066,
+              23.410300000250572,
+              28.50639999996929,
+              21.328299999368028,
+              24.41999999973632
+            ]
+          }
+        },
+        "pymatching": {
+          "failures": 5,
+          "ler": 0.00025,
+          "wilson_95": [
+            0.00010678963454394949,
+            0.0005851504035326238
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 138.44200000130513,
+            "min_ms": 124.78079999891634,
+            "max_ms": 149.44110000033106,
+            "us_per_shot": 6.922100000065257,
+            "all_ms": [
+              127.52639999962412,
+              124.78079999891634,
+              138.44200000130513,
+              149.44110000033106,
+              140.64630000029865
+            ]
+          },
+          "build_ms": 27.621299999736948,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 27.621299999736948,
+            "min_ms": 23.924600000100327,
+            "max_ms": 40.20659999878262,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              40.20659999878262,
+              25.146699999822886,
+              33.72739999940677,
+              24.57440000034694,
+              27.621299999736948,
+              26.1131999995996,
+              36.38019999925746,
+              31.563200000164215,
+              23.924600000100327
+            ]
+          }
+        },
+        "deltakit_offline_pymatching": {
+          "status": "measured",
+          "error": null,
+          "failures": 5,
+          "ler": 0.00025,
+          "wilson_95": [
+            0.00010678963454394949,
+            0.0005851504035326238
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 134.2371999999159,
+            "min_ms": 131.72279999889724,
+            "max_ms": 170.04690000067058,
+            "us_per_shot": 6.711859999995795,
+            "all_ms": [
+              134.2371999999159,
+              141.20739999998477,
+              132.800600000337,
+              170.04690000067058,
+              131.72279999889724
+            ]
+          },
+          "build_ms": 529.2374000000564,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 529.2374000000564,
+            "min_ms": 502.1505000004254,
+            "max_ms": 618.6541999995825,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              575.3370000002178,
+              618.6541999995825,
+              564.5844999999099,
+              529.2374000000564,
+              522.9674000001978,
+              515.8085999992181,
+              535.944199998994,
+              527.7046999999584,
+              502.1505000004254
+            ]
+          },
+          "n_logicals": 1
+        }
+      },
+      "comparisons": {
+        "sf_vs_pymatching": {
+          "failures_a": 5,
+          "failures_b": 5,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "sf_vs_deltakit": {
+          "failures_a": 5,
+          "failures_b": 5,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "pymatching_vs_deltakit": {
+          "failures_a": 5,
+          "failures_b": 5,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "throughput_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.6958090752716992,
+          "speedup_pymatching_over_sf": 1.4371758511622177,
+          "status": "win"
+        },
+        "throughput_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.7176043600412781,
+          "speedup_deltakit_over_sf": 1.3935255353555516,
+          "status": "win"
+        },
+        "build_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.8841003138870684,
+          "speedup_pymatching_over_sf": 1.1310933660948073,
+          "status": "win"
+        },
+        "build_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.046141863745331906,
+          "speedup_deltakit_over_sf": 21.672293202529524,
+          "status": "win"
+        },
+        "logical_prediction_disagreements_sf_vs_pymatching": 0
+      }
+    },
+    {
+      "distance": 7,
+      "rounds": 7,
+      "p": 0.004,
+      "seed": 21065229,
+      "shots": 20000,
+      "n_detectors": 336,
+      "n_observables": 1,
+      "dem_stats": {
+        "n_detectors": 336,
+        "n_observables": 1,
+        "error_instructions": 6602,
+        "components": 11974,
+        "zero_detector_components": 0,
+        "merged_groups": 1558,
+        "edges": 1558,
+        "engine": "detector-graph-mwpm",
+        "auto_undecomposed": false
+      },
+      "dem_deltakit_representability": {
+        "representable": true,
+        "components": 11974,
+        "graphlike_edges": 1558,
+        "hyperedges": 0,
+        "parallel_mask_conflicts": 0
+      },
+      "mean_defects": 20.39435,
+      "max_defects": 50,
+      "decoders": {
+        "sf_detector_graph": {
+          "failures": 98,
+          "ler": 0.0049,
+          "wilson_95": [
+            0.004022757384341803,
+            0.005967396718412997
+          ],
+          "failed_shots": 0,
+          "engine": "detector-graph-batch-dense",
+          "native_decoded": 20000,
+          "timing": {
+            "repeats": 5,
+            "median_ms": 233.27579999931913,
+            "min_ms": 216.45840000019234,
+            "max_ms": 241.7741000008391,
+            "us_per_shot": 11.663789999965957,
+            "all_ms": [
+              241.7741000008391,
+              216.45840000019234,
+              223.08370000064315,
+              233.27579999931913,
+              234.56330000044545
+            ]
+          },
+          "build_ms": 23.28979999947478,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 23.28979999947478,
+            "min_ms": 19.209500000215485,
+            "max_ms": 38.18680000040331,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              20.39109999896027,
+              19.209500000215485,
+              20.14489999965008,
+              23.28979999947478,
+              26.856899999984307,
+              31.31759999996575,
+              36.024500001076376,
+              20.939999998518033,
+              38.18680000040331
+            ]
+          }
+        },
+        "pymatching": {
+          "failures": 98,
+          "ler": 0.0049,
+          "wilson_95": [
+            0.004022757384341803,
+            0.005967396718412997
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 298.7415999996301,
+            "min_ms": 287.5380999994377,
+            "max_ms": 317.54949999958626,
+            "us_per_shot": 14.937079999981506,
+            "all_ms": [
+              300.46060000131547,
+              298.7415999996301,
+              287.5380999994377,
+              298.0262999990373,
+              317.54949999958626
+            ]
+          },
+          "build_ms": 27.752700001656194,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 27.752700001656194,
+            "min_ms": 22.889100000611506,
+            "max_ms": 50.77510000046459,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              22.889100000611506,
+              25.32029999929364,
+              25.52319999995234,
+              26.078599999891594,
+              27.752700001656194,
+              35.98269999929471,
+              44.28089999964868,
+              31.239699999787263,
+              50.77510000046459
+            ]
+          }
+        },
+        "deltakit_offline_pymatching": {
+          "status": "measured",
+          "error": null,
+          "failures": 98,
+          "ler": 0.0049,
+          "wilson_95": [
+            0.004022757384341803,
+            0.005967396718412997
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 300.40980000012496,
+            "min_ms": 293.12930000014603,
+            "max_ms": 380.3693999998359,
+            "us_per_shot": 15.020490000006248,
+            "all_ms": [
+              298.310299998775,
+              300.40980000012496,
+              293.12930000014603,
+              328.60299999993003,
+              380.3693999998359
+            ]
+          },
+          "build_ms": 531.4811000007467,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 531.4811000007467,
+            "min_ms": 510.7928000015818,
+            "max_ms": 726.4364999991813,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              510.7928000015818,
+              522.7288999994926,
+              531.4811000007467,
+              529.6221999997215,
+              617.0674999993935,
+              623.3119999997143,
+              726.4364999991813,
+              519.5344000003388,
+              678.436000000147
+            ]
+          },
+          "n_logicals": 1
+        }
+      },
+      "comparisons": {
+        "sf_vs_pymatching": {
+          "failures_a": 98,
+          "failures_b": 98,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "sf_vs_deltakit": {
+          "failures_a": 98,
+          "failures_b": 98,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "pymatching_vs_deltakit": {
+          "failures_a": 98,
+          "failures_b": 98,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "throughput_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.7808614535090124,
+          "speedup_pymatching_over_sf": 1.280636911332003,
+          "status": "win"
+        },
+        "throughput_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.7765252664833907,
+          "speedup_deltakit_over_sf": 1.2877881031851643,
+          "status": "win"
+        },
+        "build_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.8391904210431749,
+          "speedup_pymatching_over_sf": 1.191624659820267,
+          "status": "win"
+        },
+        "build_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.0438205610687606,
+          "speedup_deltakit_over_sf": 22.820337659092495,
+          "status": "win"
+        },
+        "logical_prediction_disagreements_sf_vs_pymatching": 0
+      }
+    },
+    {
+      "distance": 7,
+      "rounds": 7,
+      "p": 0.006,
+      "seed": 21067229,
+      "shots": 20000,
+      "n_detectors": 336,
+      "n_observables": 1,
+      "dem_stats": {
+        "n_detectors": 336,
+        "n_observables": 1,
+        "error_instructions": 6602,
+        "components": 11974,
+        "zero_detector_components": 0,
+        "merged_groups": 1558,
+        "edges": 1558,
+        "engine": "detector-graph-mwpm",
+        "auto_undecomposed": false
+      },
+      "dem_deltakit_representability": {
+        "representable": true,
+        "components": 11974,
+        "graphlike_edges": 1558,
+        "hyperedges": 0,
+        "parallel_mask_conflicts": 0
+      },
+      "mean_defects": 29.4931,
+      "max_defects": 64,
+      "decoders": {
+        "sf_detector_graph": {
+          "failures": 389,
+          "ler": 0.01945,
+          "wilson_95": [
+            0.017626305445240992,
+            0.02145826040828116
+          ],
+          "failed_shots": 0,
+          "engine": "detector-graph-batch-dense",
+          "native_decoded": 20000,
+          "timing": {
+            "repeats": 5,
+            "median_ms": 392.4373999998352,
+            "min_ms": 383.38389999989886,
+            "max_ms": 400.96340000127384,
+            "us_per_shot": 19.62186999999176,
+            "all_ms": [
+              400.96340000127384,
+              387.70320000003267,
+              397.71119999932125,
+              392.4373999998352,
+              383.38389999989886
+            ]
+          },
+          "build_ms": 22.173299999849405,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 22.173299999849405,
+            "min_ms": 20.676100000855513,
+            "max_ms": 23.97420000124839,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              22.274999999353895,
+              20.676100000855513,
+              21.026299998993636,
+              23.97420000124839,
+              22.657999999864842,
+              22.173299999849405,
+              23.728799998934846,
+              22.016699998857803,
+              21.07119999891438
+            ]
+          }
+        },
+        "pymatching": {
+          "failures": 389,
+          "ler": 0.01945,
+          "wilson_95": [
+            0.017626305445240992,
+            0.02145826040828116
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 507.226300000184,
+            "min_ms": 499.52200000006997,
+            "max_ms": 517.9375000006985,
+            "us_per_shot": 25.3613150000092,
+            "all_ms": [
+              507.226300000184,
+              499.92009999914444,
+              514.4212000013795,
+              517.9375000006985,
+              499.52200000006997
+            ]
+          },
+          "build_ms": 26.32420000009006,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 26.32420000009006,
+            "min_ms": 23.488799999540788,
+            "max_ms": 31.3996999993833,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              26.71360000022105,
+              25.765500000488828,
+              27.44879999954719,
+              26.32420000009006,
+              24.848799999745097,
+              27.538000000276952,
+              31.3996999993833,
+              26.03350000026694,
+              23.488799999540788
+            ]
+          }
+        },
+        "deltakit_offline_pymatching": {
+          "status": "measured",
+          "error": null,
+          "failures": 389,
+          "ler": 0.01945,
+          "wilson_95": [
+            0.017626305445240992,
+            0.02145826040828116
+          ],
+          "timing": {
+            "repeats": 5,
+            "median_ms": 508.4513000001607,
+            "min_ms": 498.5999999989872,
+            "max_ms": 529.2628999995941,
+            "us_per_shot": 25.422565000008035,
+            "all_ms": [
+              498.5999999989872,
+              529.2628999995941,
+              508.4513000001607,
+              528.2207000000199,
+              504.0919999992184
+            ]
+          },
+          "build_ms": 523.7149999993562,
+          "build_timing": {
+            "repeats": 9,
+            "median_ms": 523.7149999993562,
+            "min_ms": 492.9315999997925,
+            "max_ms": 566.9209999996383,
+            "us_per_shot": 0.0,
+            "all_ms": [
+              530.5637999990722,
+              510.3123000008054,
+              523.7149999993562,
+              566.9209999996383,
+              548.8384000000224,
+              536.0032000007777,
+              492.9315999997925,
+              502.220500000476,
+              516.3422000005085
+            ]
+          },
+          "n_logicals": 1
+        }
+      },
+      "comparisons": {
+        "sf_vs_pymatching": {
+          "failures_a": 389,
+          "failures_b": 389,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "sf_vs_deltakit": {
+          "failures_a": 389,
+          "failures_b": 389,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "pymatching_vs_deltakit": {
+          "failures_a": 389,
+          "failures_b": 389,
+          "failure_counts_equal": true,
+          "discordant_a_only": 0,
+          "discordant_b_only": 0,
+          "mcnemar_exact_p": 1.0,
+          "accuracy_status": "parity",
+          "prediction_disagreements": 0,
+          "prediction_agreements": 20000
+        },
+        "throughput_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.7736929256225334,
+          "speedup_pymatching_over_sf": 1.2925024475251263,
+          "status": "win"
+        },
+        "throughput_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.7718288850863616,
+          "speedup_deltakit_over_sf": 1.2956239644854803,
+          "status": "win"
+        },
+        "build_sf_vs_pymatching": {
+          "ratio_sf_over_pymatching": 0.8423161957352379,
+          "speedup_pymatching_over_sf": 1.187202626594546,
+          "status": "win"
+        },
+        "build_sf_vs_deltakit": {
+          "ratio_sf_over_deltakit": 0.04233848562648895,
+          "speedup_deltakit_over_sf": 23.61917260862899,
+          "status": "win"
+        },
+        "logical_prediction_disagreements_sf_vs_pymatching": 0
+      }
+    }
+  ],
+  "head_to_head": {
+    "noise_model": "stim surface_code:rotated_memory_z, rounds=distance, all four circuit noise channels set to p",
+    "decompose_errors": true,
+    "shots_per_point": 20000,
+    "rows": [
+      {
+        "distance": 3,
+        "rounds": 3,
+        "p": 0.002,
+        "seed": 21023229,
+        "shots": 20000,
+        "n_detectors": 24,
+        "n_observables": 1,
+        "dem_stats": {
+          "n_detectors": 24,
+          "n_observables": 1,
+          "error_instructions": 286,
+          "components": 556,
+          "zero_detector_components": 0,
+          "merged_groups": 78,
+          "edges": 78,
+          "engine": "detector-graph-mwpm",
+          "auto_undecomposed": false
+        },
+        "dem_deltakit_representability": {
+          "representable": true,
+          "components": 556,
+          "graphlike_edges": 78,
+          "hyperedges": 0,
+          "parallel_mask_conflicts": 0
+        },
+        "mean_defects": 0.59295,
+        "max_defects": 9,
+        "decoders": {
+          "sf_detector_graph": {
+            "failures": 57,
+            "ler": 0.00285,
+            "wilson_95": [
+              0.0022005830784487227,
+              0.0036903583721361066
+            ],
+            "failed_shots": 0,
+            "engine": "detector-graph-batch-dense",
+            "native_decoded": 20000,
+            "timing": {
+              "repeats": 5,
+              "median_ms": 4.96240000029502,
+              "min_ms": 2.995500000906759,
+              "max_ms": 5.6227999994007405,
+              "us_per_shot": 0.24812000001475099,
+              "all_ms": [
+                4.96240000029502,
+                5.6227999994007405,
+                5.408900000475114,
+                3.898299999491428,
+                2.995500000906759
+              ]
+            },
+            "build_ms": 1.4744000000064261,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 1.4744000000064261,
+              "min_ms": 0.9665999987191753,
+              "max_ms": 2.749900000708294,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                2.065200000288314,
+                0.9665999987191753,
+                1.4744000000064261,
+                1.2500000011641532,
+                2.749900000708294,
+                1.627399999051704,
+                1.8139999992854428,
+                1.12989999979618,
+                1.3282999989314703
+              ]
+            }
+          },
+          "pymatching": {
+            "failures": 57,
+            "ler": 0.00285,
+            "wilson_95": [
+              0.0022005830784487227,
+              0.0036903583721361066
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 6.600099999559461,
+              "min_ms": 5.259699999442091,
+              "max_ms": 8.283299999675364,
+              "us_per_shot": 0.33000499997797306,
+              "all_ms": [
+                5.339200000889832,
+                5.259699999442091,
+                6.622500000958098,
+                8.283299999675364,
+                6.600099999559461
+              ]
+            },
+            "build_ms": 2.006900000196765,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 2.006900000196765,
+              "min_ms": 1.5352000009443145,
+              "max_ms": 3.44530000074883,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                1.6286000009131385,
+                2.776100000119186,
+                1.6496999996888917,
+                2.006900000196765,
+                2.5585999992472352,
+                3.44530000074883,
+                1.767699999618344,
+                2.082900000459631,
+                1.5352000009443145
+              ]
+            }
+          },
+          "deltakit_offline_pymatching": {
+            "status": "measured",
+            "error": null,
+            "failures": 57,
+            "ler": 0.00285,
+            "wilson_95": [
+              0.0022005830784487227,
+              0.0036903583721361066
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 7.2173999997176,
+              "min_ms": 4.843599999730941,
+              "max_ms": 9.155600000667619,
+              "us_per_shot": 0.36086999998588,
+              "all_ms": [
+                9.155600000667619,
+                7.130399999368819,
+                4.843599999730941,
+                7.2173999997176,
+                7.512000000133412
+              ]
+            },
+            "build_ms": 25.50390000033076,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 25.50390000033076,
+              "min_ms": 22.98289999998815,
+              "max_ms": 29.170300000259886,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                25.37990000018908,
+                25.50390000033076,
+                22.98289999998815,
+                25.166699999317643,
+                29.170300000259886,
+                28.554200000144192,
+                29.00459999909799,
+                22.99270000003162,
+                26.714899999205954
+              ]
+            },
+            "n_logicals": 1
+          }
+        },
+        "comparisons": {
+          "sf_vs_pymatching": {
+            "failures_a": 57,
+            "failures_b": 57,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "sf_vs_deltakit": {
+            "failures_a": 57,
+            "failures_b": 57,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "pymatching_vs_deltakit": {
+            "failures_a": 57,
+            "failures_b": 57,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "throughput_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.7518673960434307,
+            "speedup_pymatching_over_sf": 1.3300217634948974,
+            "status": "win"
+          },
+          "throughput_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.6875606174646254,
+            "speedup_deltakit_over_sf": 1.4544172173320404,
+            "status": "win"
+          },
+          "build_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.7346654042861476,
+            "speedup_pymatching_over_sf": 1.3611638633939354,
+            "status": "win"
+          },
+          "build_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.05781076619604471,
+            "speedup_deltakit_over_sf": 17.297816060919427,
+            "status": "win"
+          },
+          "logical_prediction_disagreements_sf_vs_pymatching": 0
+        }
+      },
+      {
+        "distance": 3,
+        "rounds": 3,
+        "p": 0.004,
+        "seed": 21025229,
+        "shots": 20000,
+        "n_detectors": 24,
+        "n_observables": 1,
+        "dem_stats": {
+          "n_detectors": 24,
+          "n_observables": 1,
+          "error_instructions": 286,
+          "components": 556,
+          "zero_detector_components": 0,
+          "merged_groups": 78,
+          "edges": 78,
+          "engine": "detector-graph-mwpm",
+          "auto_undecomposed": false
+        },
+        "dem_deltakit_representability": {
+          "representable": true,
+          "components": 556,
+          "graphlike_edges": 78,
+          "hyperedges": 0,
+          "parallel_mask_conflicts": 0
+        },
+        "mean_defects": 1.12995,
+        "max_defects": 10,
+        "decoders": {
+          "sf_detector_graph": {
+            "failures": 235,
+            "ler": 0.01175,
+            "wilson_95": [
+              0.010347532370722064,
+              0.013339990838064104
+            ],
+            "failed_shots": 0,
+            "engine": "detector-graph-batch-dense",
+            "native_decoded": 20000,
+            "timing": {
+              "repeats": 5,
+              "median_ms": 10.486799999853247,
+              "min_ms": 5.428799999208422,
+              "max_ms": 13.081099999908474,
+              "us_per_shot": 0.5243399999926623,
+              "all_ms": [
+                11.225000000194996,
+                13.081099999908474,
+                10.330600000088452,
+                10.486799999853247,
+                5.428799999208422
+              ]
+            },
+            "build_ms": 1.8001999997068197,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 1.8001999997068197,
+              "min_ms": 0.8985999993456062,
+              "max_ms": 2.363199999308563,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                1.3223999994806945,
+                1.8254999995406251,
+                2.040699999270146,
+                1.3759999983449234,
+                0.8985999993456062,
+                1.3240999996924074,
+                1.8001999997068197,
+                2.363199999308563,
+                2.031699999861303
+              ]
+            }
+          },
+          "pymatching": {
+            "failures": 235,
+            "ler": 0.01175,
+            "wilson_95": [
+              0.010347532370722064,
+              0.013339990838064104
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 12.004800000795512,
+              "min_ms": 9.683000000222819,
+              "max_ms": 14.529800000673276,
+              "us_per_shot": 0.6002400000397756,
+              "all_ms": [
+                14.529800000673276,
+                12.004800000795512,
+                9.683000000222819,
+                11.490700000649667,
+                12.599100000443286
+              ]
+            },
+            "build_ms": 1.8612000003486173,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 1.8612000003486173,
+              "min_ms": 1.4762999999220483,
+              "max_ms": 2.473200000167708,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                1.4811000000918284,
+                1.8612000003486173,
+                2.391100000750157,
+                2.238799999759067,
+                1.7463000003772322,
+                1.4762999999220483,
+                2.473200000167708,
+                1.8965999988722615,
+                1.6287999987980584
+              ]
+            }
+          },
+          "deltakit_offline_pymatching": {
+            "status": "measured",
+            "error": null,
+            "failures": 235,
+            "ler": 0.01175,
+            "wilson_95": [
+              0.010347532370722064,
+              0.013339990838064104
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 13.202899999669171,
+              "min_ms": 12.435700000423822,
+              "max_ms": 19.48650000122143,
+              "us_per_shot": 0.6601449999834585,
+              "all_ms": [
+                12.74090000151773,
+                13.202899999669171,
+                19.48650000122143,
+                13.451400000121794,
+                12.435700000423822
+              ]
+            },
+            "build_ms": 27.44669999992766,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 27.44669999992766,
+              "min_ms": 22.258499999225023,
+              "max_ms": 36.41749999951571,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                33.55529999862483,
+                24.94939999996859,
+                22.258499999225023,
+                29.97009999853617,
+                24.06379999956698,
+                24.09789999910572,
+                28.17700000014156,
+                36.41749999951571,
+                27.44669999992766
+              ]
+            },
+            "n_logicals": 1
+          }
+        },
+        "comparisons": {
+          "sf_vs_pymatching": {
+            "failures_a": 235,
+            "failures_b": 235,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "sf_vs_deltakit": {
+            "failures_a": 235,
+            "failures_b": 235,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "pymatching_vs_deltakit": {
+            "failures_a": 235,
+            "failures_b": 235,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "throughput_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.8735505796979813,
+            "speedup_pymatching_over_sf": 1.1447534043715442,
+            "status": "win"
+          },
+          "throughput_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.7942800445444574,
+            "speedup_deltakit_over_sf": 1.2590017927159796,
+            "status": "win"
+          },
+          "build_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.9672254456101591,
+            "speedup_pymatching_over_sf": 1.033885124237158,
+            "status": "parity"
+          },
+          "build_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.06558894146515117,
+            "speedup_deltakit_over_sf": 15.246472616596837,
+            "status": "win"
+          },
+          "logical_prediction_disagreements_sf_vs_pymatching": 0
+        }
+      },
+      {
+        "distance": 3,
+        "rounds": 3,
+        "p": 0.006,
+        "seed": 21027229,
+        "shots": 20000,
+        "n_detectors": 24,
+        "n_observables": 1,
+        "dem_stats": {
+          "n_detectors": 24,
+          "n_observables": 1,
+          "error_instructions": 286,
+          "components": 556,
+          "zero_detector_components": 0,
+          "merged_groups": 78,
+          "edges": 78,
+          "engine": "detector-graph-mwpm",
+          "auto_undecomposed": false
+        },
+        "dem_deltakit_representability": {
+          "representable": true,
+          "components": 556,
+          "graphlike_edges": 78,
+          "hyperedges": 0,
+          "parallel_mask_conflicts": 0
+        },
+        "mean_defects": 1.6521,
+        "max_defects": 12,
+        "decoders": {
+          "sf_detector_graph": {
+            "failures": 464,
+            "ler": 0.0232,
+            "wilson_95": [
+              0.021203439529004595,
+              0.025379686054096767
+            ],
+            "failed_shots": 0,
+            "engine": "detector-graph-batch-dense",
+            "native_decoded": 20000,
+            "timing": {
+              "repeats": 5,
+              "median_ms": 12.059699998644646,
+              "min_ms": 10.566400000243448,
+              "max_ms": 12.703399999736575,
+              "us_per_shot": 0.6029849999322323,
+              "all_ms": [
+                11.353400001098635,
+                10.566400000243448,
+                12.059699998644646,
+                12.630699999135686,
+                12.703399999736575
+              ]
+            },
+            "build_ms": 1.1070999989897246,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 1.1070999989897246,
+              "min_ms": 0.9181999994325452,
+              "max_ms": 2.5359999999636784,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                1.283999999941443,
+                1.908700000058161,
+                0.931700000364799,
+                1.1070999989897246,
+                1.518900000519352,
+                0.9649000003264518,
+                0.9181999994325452,
+                1.0208999992755707,
+                2.5359999999636784
+              ]
+            }
+          },
+          "pymatching": {
+            "failures": 464,
+            "ler": 0.0232,
+            "wilson_95": [
+              0.021203439529004595,
+              0.025379686054096767
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 16.38999999886437,
+              "min_ms": 16.100900000310503,
+              "max_ms": 19.787200000791927,
+              "us_per_shot": 0.8194999999432184,
+              "all_ms": [
+                16.100900000310503,
+                19.787200000791927,
+                16.488200000821962,
+                16.35060000080557,
+                16.38999999886437
+              ]
+            },
+            "build_ms": 1.6608000005362555,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 1.6608000005362555,
+              "min_ms": 1.0937999995803693,
+              "max_ms": 3.038300001207972,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                2.11949999902572,
+                3.038300001207972,
+                1.1823999993794132,
+                2.7539999991859077,
+                1.6608000005362555,
+                1.1918000000150641,
+                1.0937999995803693,
+                1.4835000001767185,
+                1.9703999987541465
+              ]
+            }
+          },
+          "deltakit_offline_pymatching": {
+            "status": "measured",
+            "error": null,
+            "failures": 464,
+            "ler": 0.0232,
+            "wilson_95": [
+              0.021203439529004595,
+              0.025379686054096767
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 16.52300000023388,
+              "min_ms": 16.170800001418684,
+              "max_ms": 19.642600000224775,
+              "us_per_shot": 0.8261500000116939,
+              "all_ms": [
+                16.29479999974137,
+                16.52300000023388,
+                19.642600000224775,
+                16.170800001418684,
+                17.642399998294422
+              ]
+            },
+            "build_ms": 21.754700001110905,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 21.754700001110905,
+              "min_ms": 20.29719999882218,
+              "max_ms": 27.068000001236214,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                23.572099999000784,
+                21.754700001110905,
+                20.438800000192714,
+                23.64780000061728,
+                21.002600000429084,
+                27.068000001236214,
+                23.112099999707425,
+                21.64459999949031,
+                20.29719999882218
+              ]
+            },
+            "n_logicals": 1
+          }
+        },
+        "comparisons": {
+          "sf_vs_pymatching": {
+            "failures_a": 464,
+            "failures_b": 464,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "sf_vs_deltakit": {
+            "failures_a": 464,
+            "failures_b": 464,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "pymatching_vs_deltakit": {
+            "failures_a": 464,
+            "failures_b": 464,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "throughput_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.7357962171739011,
+            "speedup_pymatching_over_sf": 1.3590719504387665,
+            "status": "win"
+          },
+          "throughput_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.7298735095608512,
+            "speedup_deltakit_over_sf": 1.3701004172650106,
+            "status": "win"
+          },
+          "build_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.6666064538970696,
+            "speedup_pymatching_over_sf": 1.5001354909690232,
+            "status": "win"
+          },
+          "build_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.05089015242376086,
+            "speedup_deltakit_over_sf": 19.65016712217775,
+            "status": "win"
+          },
+          "logical_prediction_disagreements_sf_vs_pymatching": 0
+        }
+      },
+      {
+        "distance": 5,
+        "rounds": 5,
+        "p": 0.002,
+        "seed": 21043229,
+        "shots": 20000,
+        "n_detectors": 120,
+        "n_observables": 1,
+        "dem_stats": {
+          "n_detectors": 120,
+          "n_observables": 1,
+          "error_instructions": 1953,
+          "components": 3706,
+          "zero_detector_components": 0,
+          "merged_groups": 502,
+          "edges": 502,
+          "engine": "detector-graph-mwpm",
+          "auto_undecomposed": false
+        },
+        "dem_deltakit_representability": {
+          "representable": true,
+          "components": 3706,
+          "graphlike_edges": 502,
+          "hyperedges": 0,
+          "parallel_mask_conflicts": 0
+        },
+        "mean_defects": 3.46,
+        "max_defects": 20,
+        "decoders": {
+          "sf_detector_graph": {
+            "failures": 25,
+            "ler": 0.00125,
+            "wilson_95": [
+              0.000846860719483259,
+              0.0018446952464811046
+            ],
+            "failed_shots": 0,
+            "engine": "detector-graph-batch-dense",
+            "native_decoded": 20000,
+            "timing": {
+              "repeats": 5,
+              "median_ms": 30.915300001652213,
+              "min_ms": 27.082700000391924,
+              "max_ms": 33.50030000001425,
+              "us_per_shot": 1.5457650000826106,
+              "all_ms": [
+                31.12879999935103,
+                33.50030000001425,
+                30.915300001652213,
+                27.082700000391924,
+                30.677200000354787
+              ]
+            },
+            "build_ms": 8.605499999248423,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 8.605499999248423,
+              "min_ms": 7.147399999666959,
+              "max_ms": 10.87539999934961,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                8.15350000084436,
+                7.147399999666959,
+                8.328199999596109,
+                8.446600000752369,
+                10.87539999934961,
+                8.605499999248423,
+                8.957400001236238,
+                8.818700000119861,
+                9.868200000710203
+              ]
+            }
+          },
+          "pymatching": {
+            "failures": 25,
+            "ler": 0.00125,
+            "wilson_95": [
+              0.000846860719483259,
+              0.0018446952464811046
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 40.144900000086636,
+              "min_ms": 39.32820000045467,
+              "max_ms": 46.00879999998142,
+              "us_per_shot": 2.007245000004332,
+              "all_ms": [
+                45.52409999996598,
+                39.97270000036224,
+                39.32820000045467,
+                46.00879999998142,
+                40.144900000086636
+              ]
+            },
+            "build_ms": 9.6149000000878,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 9.6149000000878,
+              "min_ms": 8.560700000089128,
+              "max_ms": 11.627500000031432,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                11.627500000031432,
+                8.619400001407485,
+                9.616100000130245,
+                9.587099999407656,
+                9.243900000001304,
+                10.289399999237503,
+                8.560700000089128,
+                11.611800000537187,
+                9.6149000000878
+              ]
+            }
+          },
+          "deltakit_offline_pymatching": {
+            "status": "measured",
+            "error": null,
+            "failures": 25,
+            "ler": 0.00125,
+            "wilson_95": [
+              0.000846860719483259,
+              0.0018446952464811046
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 39.49790000115172,
+              "min_ms": 37.329000000681845,
+              "max_ms": 41.86429999936081,
+              "us_per_shot": 1.974895000057586,
+              "all_ms": [
+                39.34520000075281,
+                41.86429999936081,
+                39.49790000115172,
+                37.329000000681845,
+                40.76600000007602
+              ]
+            },
+            "build_ms": 154.80630000092788,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 154.80630000092788,
+              "min_ms": 148.01960000113468,
+              "max_ms": 165.6648000007408,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                165.6648000007408,
+                160.14580000046408,
+                160.66219999993336,
+                162.0173999999679,
+                148.01960000113468,
+                151.1724999982107,
+                149.2567000004783,
+                153.00070000012056,
+                154.80630000092788
+              ]
+            },
+            "n_logicals": 1
+          }
+        },
+        "comparisons": {
+          "sf_vs_pymatching": {
+            "failures_a": 25,
+            "failures_b": 25,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "sf_vs_deltakit": {
+            "failures_a": 25,
+            "failures_b": 25,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "pymatching_vs_deltakit": {
+            "failures_a": 25,
+            "failures_b": 25,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "throughput_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.7700928387313332,
+            "speedup_pymatching_over_sf": 1.2985447334472304,
+            "status": "win"
+          },
+          "throughput_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.7827074350978344,
+            "speedup_deltakit_over_sf": 1.2776165846374068,
+            "status": "win"
+          },
+          "build_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.8950171087759456,
+            "speedup_pymatching_over_sf": 1.1172970775582518,
+            "status": "win"
+          },
+          "build_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.055588822930312545,
+            "speedup_deltakit_over_sf": 17.98922782109676,
+            "status": "win"
+          },
+          "logical_prediction_disagreements_sf_vs_pymatching": 0
+        }
+      },
+      {
+        "distance": 5,
+        "rounds": 5,
+        "p": 0.004,
+        "seed": 21045229,
+        "shots": 20000,
+        "n_detectors": 120,
+        "n_observables": 1,
+        "dem_stats": {
+          "n_detectors": 120,
+          "n_observables": 1,
+          "error_instructions": 1953,
+          "components": 3706,
+          "zero_detector_components": 0,
+          "merged_groups": 502,
+          "edges": 502,
+          "engine": "detector-graph-mwpm",
+          "auto_undecomposed": false
+        },
+        "dem_deltakit_representability": {
+          "representable": true,
+          "components": 3706,
+          "graphlike_edges": 502,
+          "hyperedges": 0,
+          "parallel_mask_conflicts": 0
+        },
+        "mean_defects": 6.7403,
+        "max_defects": 25,
+        "decoders": {
+          "sf_detector_graph": {
+            "failures": 141,
+            "ler": 0.00705,
+            "wilson_95": [
+              0.005981362480713051,
+              0.0083079658670005
+            ],
+            "failed_shots": 0,
+            "engine": "detector-graph-batch-dense",
+            "native_decoded": 20000,
+            "timing": {
+              "repeats": 5,
+              "median_ms": 64.29519999983313,
+              "min_ms": 58.388100000229315,
+              "max_ms": 80.30320000034408,
+              "us_per_shot": 3.2147599999916565,
+              "all_ms": [
+                64.29519999983313,
+                66.50850000005448,
+                60.50319999849307,
+                58.388100000229315,
+                80.30320000034408
+              ]
+            },
+            "build_ms": 8.95920000039041,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 8.95920000039041,
+              "min_ms": 7.030899998426321,
+              "max_ms": 12.411399999109562,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                8.444399998552399,
+                8.384300001125666,
+                7.030899998426321,
+                11.392399999749614,
+                10.429199999634875,
+                7.982500001162407,
+                8.95920000039041,
+                9.812000000238186,
+                12.411399999109562
+              ]
+            }
+          },
+          "pymatching": {
+            "failures": 141,
+            "ler": 0.00705,
+            "wilson_95": [
+              0.005981362480713051,
+              0.0083079658670005
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 87.26849999948172,
+              "min_ms": 86.05780000107188,
+              "max_ms": 90.4221000000689,
+              "us_per_shot": 4.363424999974086,
+              "all_ms": [
+                89.62459999929706,
+                86.7644999998447,
+                90.4221000000689,
+                87.26849999948172,
+                86.05780000107188
+              ]
+            },
+            "build_ms": 9.946700000000419,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 9.946700000000419,
+              "min_ms": 9.014200000819983,
+              "max_ms": 11.131100000056904,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                9.793799999897601,
+                10.469499999089749,
+                10.859199999686098,
+                9.014200000819983,
+                9.33449999865843,
+                11.131100000056904,
+                9.946700000000419,
+                10.449900000821799,
+                9.904900000037742
+              ]
+            }
+          },
+          "deltakit_offline_pymatching": {
+            "status": "measured",
+            "error": null,
+            "failures": 141,
+            "ler": 0.00705,
+            "wilson_95": [
+              0.005981362480713051,
+              0.0083079658670005
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 84.38100000057602,
+              "min_ms": 83.28269999947224,
+              "max_ms": 87.4242999998387,
+              "us_per_shot": 4.219050000028801,
+              "all_ms": [
+                83.83270000012999,
+                87.4242999998387,
+                83.28269999947224,
+                84.38100000057602,
+                84.67149999887624
+              ]
+            },
+            "build_ms": 155.47140000126092,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 155.47140000126092,
+              "min_ms": 150.17579999948794,
+              "max_ms": 164.39600000012433,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                156.22660000008182,
+                158.5233000005246,
+                164.39600000012433,
+                155.47140000126092,
+                151.60300000025018,
+                150.17579999948794,
+                157.40460000051826,
+                154.63509999972302,
+                151.83090000027732
+              ]
+            },
+            "n_logicals": 1
+          }
+        },
+        "comparisons": {
+          "sf_vs_pymatching": {
+            "failures_a": 141,
+            "failures_b": 141,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "sf_vs_deltakit": {
+            "failures_a": 141,
+            "failures_b": 141,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "pymatching_vs_deltakit": {
+            "failures_a": 141,
+            "failures_b": 141,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "throughput_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.7367515197375338,
+            "speedup_pymatching_over_sf": 1.3573097214054581,
+            "status": "win"
+          },
+          "throughput_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.7619630011423688,
+            "speedup_deltakit_over_sf": 1.3123996814815884,
+            "status": "win"
+          },
+          "build_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.9007208421275431,
+            "speedup_pymatching_over_sf": 1.110221894763704,
+            "status": "parity"
+          },
+          "build_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.05762603282866012,
+            "speedup_deltakit_over_sf": 17.353268148326414,
+            "status": "win"
+          },
+          "logical_prediction_disagreements_sf_vs_pymatching": 0
+        }
+      },
+      {
+        "distance": 5,
+        "rounds": 5,
+        "p": 0.006,
+        "seed": 21047229,
+        "shots": 20000,
+        "n_detectors": 120,
+        "n_observables": 1,
+        "dem_stats": {
+          "n_detectors": 120,
+          "n_observables": 1,
+          "error_instructions": 1953,
+          "components": 3706,
+          "zero_detector_components": 0,
+          "merged_groups": 502,
+          "edges": 502,
+          "engine": "detector-graph-mwpm",
+          "auto_undecomposed": false
+        },
+        "dem_deltakit_representability": {
+          "representable": true,
+          "components": 3706,
+          "graphlike_edges": 502,
+          "hyperedges": 0,
+          "parallel_mask_conflicts": 0
+        },
+        "mean_defects": 9.8531,
+        "max_defects": 32,
+        "decoders": {
+          "sf_detector_graph": {
+            "failures": 497,
+            "ler": 0.02485,
+            "wilson_95": [
+              0.02278211758273257,
+              0.027100374281383652
+            ],
+            "failed_shots": 0,
+            "engine": "detector-graph-batch-dense",
+            "native_decoded": 20000,
+            "timing": {
+              "repeats": 5,
+              "median_ms": 156.08959999917715,
+              "min_ms": 152.145299998665,
+              "max_ms": 163.49369999988994,
+              "us_per_shot": 7.804479999958858,
+              "all_ms": [
+                163.49369999988994,
+                152.145299998665,
+                159.79990000050748,
+                153.70830000028946,
+                156.08959999917715
+              ]
+            },
+            "build_ms": 10.786999999254476,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 10.786999999254476,
+              "min_ms": 9.642899998652865,
+              "max_ms": 25.826500001130626,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                25.826500001130626,
+                9.77009999951406,
+                10.752500000307919,
+                9.642899998652865,
+                10.874200001126155,
+                10.786999999254476,
+                11.377900000297814,
+                12.932699999510078,
+                10.548599999310682
+              ]
+            }
+          },
+          "pymatching": {
+            "failures": 497,
+            "ler": 0.02485,
+            "wilson_95": [
+              0.02278211758273257,
+              0.027100374281383652
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 187.4511000005441,
+              "min_ms": 180.5554000002303,
+              "max_ms": 194.52520000049844,
+              "us_per_shot": 9.372555000027205,
+              "all_ms": [
+                194.52520000049844,
+                180.5554000002303,
+                190.69130000025325,
+                183.192999998937,
+                187.4511000005441
+              ]
+            },
+            "build_ms": 13.456399999995483,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 13.456399999995483,
+              "min_ms": 10.331699999369448,
+              "max_ms": 15.82839999900898,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                15.82839999900898,
+                11.356699998941622,
+                11.331499999869266,
+                10.785599999508122,
+                10.331699999369448,
+                14.013399999385001,
+                15.325600001233397,
+                13.456399999995483,
+                15.468999999939115
+              ]
+            }
+          },
+          "deltakit_offline_pymatching": {
+            "status": "measured",
+            "error": null,
+            "failures": 497,
+            "ler": 0.02485,
+            "wilson_95": [
+              0.02278211758273257,
+              0.027100374281383652
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 191.3261000008788,
+              "min_ms": 187.60760000077426,
+              "max_ms": 197.2806000012497,
+              "us_per_shot": 9.56630500004394,
+              "all_ms": [
+                197.2806000012497,
+                191.3261000008788,
+                187.60760000077426,
+                192.73699999939709,
+                189.8959999998624
+              ]
+            },
+            "build_ms": 194.55220000054396,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 194.55220000054396,
+              "min_ms": 147.37129999957688,
+              "max_ms": 217.48640000078012,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                217.48640000078012,
+                163.04019999915909,
+                152.29069999986677,
+                147.37129999957688,
+                148.7237000001187,
+                194.55220000054396,
+                213.3107999998174,
+                209.3576999996003,
+                215.88990000054764
+              ]
+            },
+            "n_logicals": 1
+          }
+        },
+        "comparisons": {
+          "sf_vs_pymatching": {
+            "failures_a": 497,
+            "failures_b": 497,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "sf_vs_deltakit": {
+            "failures_a": 497,
+            "failures_b": 497,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "pymatching_vs_deltakit": {
+            "failures_a": 497,
+            "failures_b": 497,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "throughput_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.8326950335246049,
+            "speedup_pymatching_over_sf": 1.2009198562974872,
+            "status": "win"
+          },
+          "throughput_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.8158301454869995,
+            "speedup_deltakit_over_sf": 1.2257453411494899,
+            "status": "win"
+          },
+          "build_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.8016259920378479,
+            "speedup_pymatching_over_sf": 1.2474645407365808,
+            "status": "win"
+          },
+          "build_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.05544527380941627,
+            "speedup_deltakit_over_sf": 18.035802355983137,
+            "status": "win"
+          },
+          "logical_prediction_disagreements_sf_vs_pymatching": 0
+        }
+      },
+      {
+        "distance": 7,
+        "rounds": 7,
+        "p": 0.002,
+        "seed": 21063229,
+        "shots": 20000,
+        "n_detectors": 336,
+        "n_observables": 1,
+        "dem_stats": {
+          "n_detectors": 336,
+          "n_observables": 1,
+          "error_instructions": 6602,
+          "components": 11974,
+          "zero_detector_components": 0,
+          "merged_groups": 1558,
+          "edges": 1558,
+          "engine": "detector-graph-mwpm",
+          "auto_undecomposed": false
+        },
+        "dem_deltakit_representability": {
+          "representable": true,
+          "components": 11974,
+          "graphlike_edges": 1558,
+          "hyperedges": 0,
+          "parallel_mask_conflicts": 0
+        },
+        "mean_defects": 10.52895,
+        "max_defects": 39,
+        "decoders": {
+          "sf_detector_graph": {
+            "failures": 5,
+            "ler": 0.00025,
+            "wilson_95": [
+              0.00010678963454394949,
+              0.0005851504035326238
+            ],
+            "failed_shots": 0,
+            "engine": "detector-graph-batch-dense",
+            "native_decoded": 20000,
+            "timing": {
+              "repeats": 5,
+              "median_ms": 96.32919999967271,
+              "min_ms": 90.86899999965681,
+              "max_ms": 118.93190000046161,
+              "us_per_shot": 4.8164599999836355,
+              "all_ms": [
+                95.78909999981988,
+                90.86899999965681,
+                118.93190000046161,
+                100.24239999984275,
+                96.32919999967271
+              ]
+            },
+            "build_ms": 24.41999999973632,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 24.41999999973632,
+              "min_ms": 19.391399999221903,
+              "max_ms": 31.079300000783405,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                26.87540000079025,
+                31.079300000783405,
+                19.391399999221903,
+                26.357000000643893,
+                19.405099999858066,
+                23.410300000250572,
+                28.50639999996929,
+                21.328299999368028,
+                24.41999999973632
+              ]
+            }
+          },
+          "pymatching": {
+            "failures": 5,
+            "ler": 0.00025,
+            "wilson_95": [
+              0.00010678963454394949,
+              0.0005851504035326238
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 138.44200000130513,
+              "min_ms": 124.78079999891634,
+              "max_ms": 149.44110000033106,
+              "us_per_shot": 6.922100000065257,
+              "all_ms": [
+                127.52639999962412,
+                124.78079999891634,
+                138.44200000130513,
+                149.44110000033106,
+                140.64630000029865
+              ]
+            },
+            "build_ms": 27.621299999736948,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 27.621299999736948,
+              "min_ms": 23.924600000100327,
+              "max_ms": 40.20659999878262,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                40.20659999878262,
+                25.146699999822886,
+                33.72739999940677,
+                24.57440000034694,
+                27.621299999736948,
+                26.1131999995996,
+                36.38019999925746,
+                31.563200000164215,
+                23.924600000100327
+              ]
+            }
+          },
+          "deltakit_offline_pymatching": {
+            "status": "measured",
+            "error": null,
+            "failures": 5,
+            "ler": 0.00025,
+            "wilson_95": [
+              0.00010678963454394949,
+              0.0005851504035326238
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 134.2371999999159,
+              "min_ms": 131.72279999889724,
+              "max_ms": 170.04690000067058,
+              "us_per_shot": 6.711859999995795,
+              "all_ms": [
+                134.2371999999159,
+                141.20739999998477,
+                132.800600000337,
+                170.04690000067058,
+                131.72279999889724
+              ]
+            },
+            "build_ms": 529.2374000000564,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 529.2374000000564,
+              "min_ms": 502.1505000004254,
+              "max_ms": 618.6541999995825,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                575.3370000002178,
+                618.6541999995825,
+                564.5844999999099,
+                529.2374000000564,
+                522.9674000001978,
+                515.8085999992181,
+                535.944199998994,
+                527.7046999999584,
+                502.1505000004254
+              ]
+            },
+            "n_logicals": 1
+          }
+        },
+        "comparisons": {
+          "sf_vs_pymatching": {
+            "failures_a": 5,
+            "failures_b": 5,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "sf_vs_deltakit": {
+            "failures_a": 5,
+            "failures_b": 5,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "pymatching_vs_deltakit": {
+            "failures_a": 5,
+            "failures_b": 5,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "throughput_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.6958090752716992,
+            "speedup_pymatching_over_sf": 1.4371758511622177,
+            "status": "win"
+          },
+          "throughput_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.7176043600412781,
+            "speedup_deltakit_over_sf": 1.3935255353555516,
+            "status": "win"
+          },
+          "build_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.8841003138870684,
+            "speedup_pymatching_over_sf": 1.1310933660948073,
+            "status": "win"
+          },
+          "build_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.046141863745331906,
+            "speedup_deltakit_over_sf": 21.672293202529524,
+            "status": "win"
+          },
+          "logical_prediction_disagreements_sf_vs_pymatching": 0
+        }
+      },
+      {
+        "distance": 7,
+        "rounds": 7,
+        "p": 0.004,
+        "seed": 21065229,
+        "shots": 20000,
+        "n_detectors": 336,
+        "n_observables": 1,
+        "dem_stats": {
+          "n_detectors": 336,
+          "n_observables": 1,
+          "error_instructions": 6602,
+          "components": 11974,
+          "zero_detector_components": 0,
+          "merged_groups": 1558,
+          "edges": 1558,
+          "engine": "detector-graph-mwpm",
+          "auto_undecomposed": false
+        },
+        "dem_deltakit_representability": {
+          "representable": true,
+          "components": 11974,
+          "graphlike_edges": 1558,
+          "hyperedges": 0,
+          "parallel_mask_conflicts": 0
+        },
+        "mean_defects": 20.39435,
+        "max_defects": 50,
+        "decoders": {
+          "sf_detector_graph": {
+            "failures": 98,
+            "ler": 0.0049,
+            "wilson_95": [
+              0.004022757384341803,
+              0.005967396718412997
+            ],
+            "failed_shots": 0,
+            "engine": "detector-graph-batch-dense",
+            "native_decoded": 20000,
+            "timing": {
+              "repeats": 5,
+              "median_ms": 233.27579999931913,
+              "min_ms": 216.45840000019234,
+              "max_ms": 241.7741000008391,
+              "us_per_shot": 11.663789999965957,
+              "all_ms": [
+                241.7741000008391,
+                216.45840000019234,
+                223.08370000064315,
+                233.27579999931913,
+                234.56330000044545
+              ]
+            },
+            "build_ms": 23.28979999947478,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 23.28979999947478,
+              "min_ms": 19.209500000215485,
+              "max_ms": 38.18680000040331,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                20.39109999896027,
+                19.209500000215485,
+                20.14489999965008,
+                23.28979999947478,
+                26.856899999984307,
+                31.31759999996575,
+                36.024500001076376,
+                20.939999998518033,
+                38.18680000040331
+              ]
+            }
+          },
+          "pymatching": {
+            "failures": 98,
+            "ler": 0.0049,
+            "wilson_95": [
+              0.004022757384341803,
+              0.005967396718412997
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 298.7415999996301,
+              "min_ms": 287.5380999994377,
+              "max_ms": 317.54949999958626,
+              "us_per_shot": 14.937079999981506,
+              "all_ms": [
+                300.46060000131547,
+                298.7415999996301,
+                287.5380999994377,
+                298.0262999990373,
+                317.54949999958626
+              ]
+            },
+            "build_ms": 27.752700001656194,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 27.752700001656194,
+              "min_ms": 22.889100000611506,
+              "max_ms": 50.77510000046459,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                22.889100000611506,
+                25.32029999929364,
+                25.52319999995234,
+                26.078599999891594,
+                27.752700001656194,
+                35.98269999929471,
+                44.28089999964868,
+                31.239699999787263,
+                50.77510000046459
+              ]
+            }
+          },
+          "deltakit_offline_pymatching": {
+            "status": "measured",
+            "error": null,
+            "failures": 98,
+            "ler": 0.0049,
+            "wilson_95": [
+              0.004022757384341803,
+              0.005967396718412997
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 300.40980000012496,
+              "min_ms": 293.12930000014603,
+              "max_ms": 380.3693999998359,
+              "us_per_shot": 15.020490000006248,
+              "all_ms": [
+                298.310299998775,
+                300.40980000012496,
+                293.12930000014603,
+                328.60299999993003,
+                380.3693999998359
+              ]
+            },
+            "build_ms": 531.4811000007467,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 531.4811000007467,
+              "min_ms": 510.7928000015818,
+              "max_ms": 726.4364999991813,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                510.7928000015818,
+                522.7288999994926,
+                531.4811000007467,
+                529.6221999997215,
+                617.0674999993935,
+                623.3119999997143,
+                726.4364999991813,
+                519.5344000003388,
+                678.436000000147
+              ]
+            },
+            "n_logicals": 1
+          }
+        },
+        "comparisons": {
+          "sf_vs_pymatching": {
+            "failures_a": 98,
+            "failures_b": 98,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "sf_vs_deltakit": {
+            "failures_a": 98,
+            "failures_b": 98,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "pymatching_vs_deltakit": {
+            "failures_a": 98,
+            "failures_b": 98,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "throughput_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.7808614535090124,
+            "speedup_pymatching_over_sf": 1.280636911332003,
+            "status": "win"
+          },
+          "throughput_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.7765252664833907,
+            "speedup_deltakit_over_sf": 1.2877881031851643,
+            "status": "win"
+          },
+          "build_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.8391904210431749,
+            "speedup_pymatching_over_sf": 1.191624659820267,
+            "status": "win"
+          },
+          "build_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.0438205610687606,
+            "speedup_deltakit_over_sf": 22.820337659092495,
+            "status": "win"
+          },
+          "logical_prediction_disagreements_sf_vs_pymatching": 0
+        }
+      },
+      {
+        "distance": 7,
+        "rounds": 7,
+        "p": 0.006,
+        "seed": 21067229,
+        "shots": 20000,
+        "n_detectors": 336,
+        "n_observables": 1,
+        "dem_stats": {
+          "n_detectors": 336,
+          "n_observables": 1,
+          "error_instructions": 6602,
+          "components": 11974,
+          "zero_detector_components": 0,
+          "merged_groups": 1558,
+          "edges": 1558,
+          "engine": "detector-graph-mwpm",
+          "auto_undecomposed": false
+        },
+        "dem_deltakit_representability": {
+          "representable": true,
+          "components": 11974,
+          "graphlike_edges": 1558,
+          "hyperedges": 0,
+          "parallel_mask_conflicts": 0
+        },
+        "mean_defects": 29.4931,
+        "max_defects": 64,
+        "decoders": {
+          "sf_detector_graph": {
+            "failures": 389,
+            "ler": 0.01945,
+            "wilson_95": [
+              0.017626305445240992,
+              0.02145826040828116
+            ],
+            "failed_shots": 0,
+            "engine": "detector-graph-batch-dense",
+            "native_decoded": 20000,
+            "timing": {
+              "repeats": 5,
+              "median_ms": 392.4373999998352,
+              "min_ms": 383.38389999989886,
+              "max_ms": 400.96340000127384,
+              "us_per_shot": 19.62186999999176,
+              "all_ms": [
+                400.96340000127384,
+                387.70320000003267,
+                397.71119999932125,
+                392.4373999998352,
+                383.38389999989886
+              ]
+            },
+            "build_ms": 22.173299999849405,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 22.173299999849405,
+              "min_ms": 20.676100000855513,
+              "max_ms": 23.97420000124839,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                22.274999999353895,
+                20.676100000855513,
+                21.026299998993636,
+                23.97420000124839,
+                22.657999999864842,
+                22.173299999849405,
+                23.728799998934846,
+                22.016699998857803,
+                21.07119999891438
+              ]
+            }
+          },
+          "pymatching": {
+            "failures": 389,
+            "ler": 0.01945,
+            "wilson_95": [
+              0.017626305445240992,
+              0.02145826040828116
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 507.226300000184,
+              "min_ms": 499.52200000006997,
+              "max_ms": 517.9375000006985,
+              "us_per_shot": 25.3613150000092,
+              "all_ms": [
+                507.226300000184,
+                499.92009999914444,
+                514.4212000013795,
+                517.9375000006985,
+                499.52200000006997
+              ]
+            },
+            "build_ms": 26.32420000009006,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 26.32420000009006,
+              "min_ms": 23.488799999540788,
+              "max_ms": 31.3996999993833,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                26.71360000022105,
+                25.765500000488828,
+                27.44879999954719,
+                26.32420000009006,
+                24.848799999745097,
+                27.538000000276952,
+                31.3996999993833,
+                26.03350000026694,
+                23.488799999540788
+              ]
+            }
+          },
+          "deltakit_offline_pymatching": {
+            "status": "measured",
+            "error": null,
+            "failures": 389,
+            "ler": 0.01945,
+            "wilson_95": [
+              0.017626305445240992,
+              0.02145826040828116
+            ],
+            "timing": {
+              "repeats": 5,
+              "median_ms": 508.4513000001607,
+              "min_ms": 498.5999999989872,
+              "max_ms": 529.2628999995941,
+              "us_per_shot": 25.422565000008035,
+              "all_ms": [
+                498.5999999989872,
+                529.2628999995941,
+                508.4513000001607,
+                528.2207000000199,
+                504.0919999992184
+              ]
+            },
+            "build_ms": 523.7149999993562,
+            "build_timing": {
+              "repeats": 9,
+              "median_ms": 523.7149999993562,
+              "min_ms": 492.9315999997925,
+              "max_ms": 566.9209999996383,
+              "us_per_shot": 0.0,
+              "all_ms": [
+                530.5637999990722,
+                510.3123000008054,
+                523.7149999993562,
+                566.9209999996383,
+                548.8384000000224,
+                536.0032000007777,
+                492.9315999997925,
+                502.220500000476,
+                516.3422000005085
+              ]
+            },
+            "n_logicals": 1
+          }
+        },
+        "comparisons": {
+          "sf_vs_pymatching": {
+            "failures_a": 389,
+            "failures_b": 389,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "sf_vs_deltakit": {
+            "failures_a": 389,
+            "failures_b": 389,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "pymatching_vs_deltakit": {
+            "failures_a": 389,
+            "failures_b": 389,
+            "failure_counts_equal": true,
+            "discordant_a_only": 0,
+            "discordant_b_only": 0,
+            "mcnemar_exact_p": 1.0,
+            "accuracy_status": "parity",
+            "prediction_disagreements": 0,
+            "prediction_agreements": 20000
+          },
+          "throughput_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.7736929256225334,
+            "speedup_pymatching_over_sf": 1.2925024475251263,
+            "status": "win"
+          },
+          "throughput_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.7718288850863616,
+            "speedup_deltakit_over_sf": 1.2956239644854803,
+            "status": "win"
+          },
+          "build_sf_vs_pymatching": {
+            "ratio_sf_over_pymatching": 0.8423161957352379,
+            "speedup_pymatching_over_sf": 1.187202626594546,
+            "status": "win"
+          },
+          "build_sf_vs_deltakit": {
+            "ratio_sf_over_deltakit": 0.04233848562648895,
+            "speedup_deltakit_over_sf": 23.61917260862899,
+            "status": "win"
+          },
+          "logical_prediction_disagreements_sf_vs_pymatching": 0
+        }
+      }
+    ]
+  },
+  "bb_matrix_parity": {
+    "status": "parity",
+    "presets_total": 5,
+    "presets_equal": 5,
+    "rows": [
+      {
+        "preset": "[[72,12,6]]",
+        "l": 6,
+        "m": 6,
+        "a_powers": [
+          3,
+          1,
+          2
+        ],
+        "b_powers": [
+          3,
+          1,
+          2
+        ],
+        "literature_distance": 6,
+        "n": 72,
+        "sf_k": 12,
+        "deltakit_k": 12,
+        "hx_shape": [
+          36,
+          72
+        ],
+        "hz_shape": [
+          36,
+          72
+        ],
+        "hx_equal": true,
+        "hz_equal": true,
+        "k_equal": true,
+        "status": "parity",
+        "sf_construct_ms": 2.5144000010186573,
+        "deltakit_construct_ms": 674.3915000006382
+      },
+      {
+        "preset": "[[90,8,10]]",
+        "l": 15,
+        "m": 3,
+        "a_powers": [
+          9,
+          1,
+          2
+        ],
+        "b_powers": [
+          0,
+          2,
+          7
+        ],
+        "literature_distance": 10,
+        "n": 90,
+        "sf_k": 8,
+        "deltakit_k": 8,
+        "hx_shape": [
+          45,
+          90
+        ],
+        "hz_shape": [
+          45,
+          90
+        ],
+        "hx_equal": true,
+        "hz_equal": true,
+        "k_equal": true,
+        "status": "parity",
+        "sf_construct_ms": 1.1036999985662987,
+        "deltakit_construct_ms": 453.7833000013052
+      },
+      {
+        "preset": "[[108,8,10]]",
+        "l": 9,
+        "m": 6,
+        "a_powers": [
+          3,
+          1,
+          2
+        ],
+        "b_powers": [
+          3,
+          1,
+          2
+        ],
+        "literature_distance": 10,
+        "n": 108,
+        "sf_k": 8,
+        "deltakit_k": 8,
+        "hx_shape": [
+          54,
+          108
+        ],
+        "hz_shape": [
+          54,
+          108
+        ],
+        "hx_equal": true,
+        "hz_equal": true,
+        "k_equal": true,
+        "status": "parity",
+        "sf_construct_ms": 1.9224999996367842,
+        "deltakit_construct_ms": 561.2801000006584
+      },
+      {
+        "preset": "[[144,12,12]]",
+        "l": 12,
+        "m": 6,
+        "a_powers": [
+          3,
+          1,
+          2
+        ],
+        "b_powers": [
+          3,
+          1,
+          2
+        ],
+        "literature_distance": 12,
+        "n": 144,
+        "sf_k": 12,
+        "deltakit_k": 12,
+        "hx_shape": [
+          72,
+          144
+        ],
+        "hz_shape": [
+          72,
+          144
+        ],
+        "hx_equal": true,
+        "hz_equal": true,
+        "k_equal": true,
+        "status": "parity",
+        "sf_construct_ms": 1.6333000003214693,
+        "deltakit_construct_ms": 1610.062800000378
+      },
+      {
+        "preset": "[[288,12,18]]",
+        "l": 12,
+        "m": 12,
+        "a_powers": [
+          3,
+          2,
+          7
+        ],
+        "b_powers": [
+          3,
+          1,
+          2
+        ],
+        "literature_distance": 18,
+        "n": 288,
+        "sf_k": 12,
+        "deltakit_k": 12,
+        "hx_shape": [
+          144,
+          288
+        ],
+        "hz_shape": [
+          144,
+          288
+        ],
+        "hx_equal": true,
+        "hz_equal": true,
+        "k_equal": true,
+        "status": "parity",
+        "sf_construct_ms": 4.011099999843282,
+        "deltakit_construct_ms": 14765.051800000947
+      }
+    ],
+    "note": "DeltaKit Explorer's BivariateBicycleCode constructor computes stabilizers and structured logical operators eagerly, while the Superfermion constructor builds check matrices and k eagerly with logicals computed on demand; construction timings are recorded for context only and are not scored as a throughput comparison."
+  },
+  "not_measured": [
+    "DeltaKit cloud-only decoders (Riverlane proprietary service via deltakit.Client; requires credentials/network and cannot be run offline)",
+    "delta-kit offline decoders other than PyMatchingDecoder (the installed deltakit-decode exposes only the wrapping PyMatchingDecoder offline)",
+    "weighted and decode-time erasure decoding against DeltaKit offline PyMatchingDecoder (static graph weights only; not exposed)",
+    "DEMs with hyperedges or parallel mechanisms with differing logical masks for DeltaKit (its graph conversion collapses them; the script reports them as not_comparable)",
+    "DeltaKit cloud QEC code-level benchmark comparisons and non-Windows timing environments"
+  ],
+  "status_matrix": [
+    {
+      "claim": "Circuit-level Stim DEM accuracy vs PyMatching (9 rotated-memory points, 180000 shots/decoder)",
+      "status": "parity",
+      "notes": "Failure counts equal on 9/9 points; logical predictions disagree on 0/180000 shots."
+    },
+    {
+      "claim": "Circuit-level Stim DEM accuracy vs DeltaKit offline PyMatchingDecoder (9 points, 180000 shots/decoder)",
+      "status": "parity",
+      "notes": "Failure counts equal on 9/9 points; logical predictions disagree on 0/180000 shots. Same Stim DEM and samples; DeltaKit graph conversion verified representable on 9/9 points."
+    },
+    {
+      "claim": "Circuit-level Stim DEM decode throughput vs PyMatching (single-threaded median of repeated uint8 batches)",
+      "status": "win",
+      "notes": "SF/PyMatching median-time ratio range 0.70x-0.87x; statuses win=9, parity=0, loss=0/9."
+    },
+    {
+      "claim": "Circuit-level Stim DEM decode throughput vs DeltaKit offline PyMatchingDecoder (single-threaded median of repeated uint8 batches)",
+      "status": "win",
+      "notes": "SF/DeltaKit median-time ratio range 0.69x-0.82x; statuses win=9, parity=0, loss=0/9."
+    },
+    {
+      "claim": "DEM decoder build latency vs DeltaKit offline PyMatchingDecoder (DEM to ready matcher)",
+      "status": "win",
+      "notes": "SF/DeltaKit build-time ratio range 0.04x-0.07x; statuses win=9, parity=0, loss=0/9. DeltaKit build includes NetworkX graph conversion plus cached PyMatching matcher construction; timings are medians of 9 interleaved fresh builds after 1 discarded warm-up build(s) per decoder."
+    },
+    {
+      "claim": "DEM decoder build latency vs PyMatching (DEM to ready matcher)",
+      "status": "win",
+      "notes": "SF/PyMatching build-time ratio range 0.67x-0.97x; statuses win=7, parity=2, loss=0/9. Median of 9 interleaved fresh builds after 1 discarded warm-up build(s) per decoder."
+    },
+    {
+      "claim": "Bivariate-bicycle preset parity-check matrices vs DeltaKit Explorer (5 Bravyi et al. presets)",
+      "status": "parity",
+      "notes": "Exact H_X/H_Z array equality and k equality on 5/5 presets (DeltaKit Explorer 0.9.4)."
+    },
+    {
+      "claim": "DeltaKit cloud decoders (Riverlane proprietary service)",
+      "status": "not_comparable",
+      "notes": "Cloud-only decoders accessed through deltakit.Client require network access and credentials; they cannot be constructed or timed offline in this harness and are not claimed against."
+    },
+    {
+      "claim": "Weighted / runtime-erasure decoding vs DeltaKit offline decoder",
+      "status": "not_comparable",
+      "notes": "DeltaKit's offline PyMatchingDecoder exposes static decoding-graph probabilities only, not decode-time weights or per-shot erasure lists; those Superfermion features are SF-only relative to this DeltaKit API."
+    }
+  ]
+}

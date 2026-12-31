@@ -2832,16 +2832,34 @@ pub struct PyUnionFindDecoder {
 #[pymethods]
 impl PyUnionFindDecoder {
     #[new]
-    fn new(n_data: usize, syndrome_qubit_map: Vec<Vec<usize>>) -> Self {
-        let native = sf_qec::native::NativeDecoder::new(
-            n_data,
-            syndrome_qubit_map.clone(),
-            sf_qec::native::NativeMode::UnionFind,
-        );
-        PyUnionFindDecoder {
+    #[pyo3(signature = (n_data, syndrome_qubit_map, weights=None))]
+    fn new(
+        n_data: usize,
+        syndrome_qubit_map: Vec<Vec<usize>>,
+        weights: Option<Vec<f64>>,
+    ) -> PyResult<Self> {
+        let native = match weights {
+            Some(ws) => sf_qec::native::NativeDecoder::new_weighted(
+                n_data,
+                syndrome_qubit_map.clone(),
+                sf_qec::native::NativeMode::UnionFind,
+                &ws,
+            )
+            .ok_or_else(|| {
+                pyo3::exceptions::PyValueError::new_err(
+                    "weights must have length n_data and contain finite non-negative values",
+                )
+            })?,
+            None => sf_qec::native::NativeDecoder::new(
+                n_data,
+                syndrome_qubit_map.clone(),
+                sf_qec::native::NativeMode::UnionFind,
+            ),
+        };
+        Ok(PyUnionFindDecoder {
             inner: sf_qec::decoders::UnionFindDecoder::new(n_data, syndrome_qubit_map),
             native,
-        }
+        })
     }
 
     #[staticmethod]
@@ -3052,6 +3070,13 @@ impl PyDetectorGraphDecoder {
     /// Decode one detector syndrome into a predicted observable bit mask.
     fn decode(&self, syndrome: Vec<u8>) -> Option<u64> {
         self.inner.decode(&syndrome)
+    }
+
+    /// Decode one detector syndrome and return ``(mask, weight)`` where
+    /// ``weight`` is the minimum-weight matching cost in the original edge
+    /// cost units (same semantics as PyMatching ``decode(..., return_weight=True)``).
+    fn decode_with_weight(&self, syndrome: Vec<u8>) -> Option<(u64, f64)> {
+        self.inner.decode_with_weight(&syndrome)
     }
 
     /// Decode a list of detector syndromes; one ``None`` entry per failed shot.
