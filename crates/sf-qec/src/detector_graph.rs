@@ -11,6 +11,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Mutex;
 
 use rayon::prelude::*;
@@ -37,6 +38,9 @@ pub struct DetectorGraphDecoder {
     edges: Vec<DetectorEdge>,
     /// Sparse CSR detector graph consumed by the sparse blossom matcher.
     graph: SparseGraph,
+    /// Converts the matcher's doubled integer weight back into the original
+    /// `edge_weights` cost units (`1 / (2 * normalising_constant)`).
+    weight_scale: f64,
 }
 
 /// Statistics returned by the native DEM text parser.
@@ -140,12 +144,16 @@ impl DetectorGraphDecoder {
             let clamped = scaled.clamp(0.0, MAX_USER_EDGE_WEIGHT);
             weight_int.push((clamped as u32) << 1);
         }
+        // Inverse of the double-and-rescale above: the matcher reports the
+        // sum of the doubled discretised weights.
+        let weight_scale = 1.0 / (2.0 * normalising_constant);
         // Parallel edges are not meaningful to the sparse flooder; keep the
         // minimum discretised weight per endpoint pair (earliest on ties),
         // matching the minimum-path semantics of the legacy multigraph form
         // and the reference boundary-edge selection.
         let mut keep: Vec<usize> = Vec::with_capacity(m);
-        let mut seen: HashMap<(usize, usize), usize> = HashMap::with_capacity(m);
+        let mut seen: HashMap<(usize, usize), usize, BuildHasherDefault<GroupKeyHasher>> =
+            HashMap::with_capacity_and_hasher(m, BuildHasherDefault::default());
         for i in 0..m {
             let (u, v) = (edge_u[i], edge_v[i]);
             let key = if v == boundary || u < v {
@@ -179,6 +187,7 @@ impl DetectorGraphDecoder {
             obs_mask,
             edges,
             graph,
+            weight_scale,
         })
     }
 
@@ -216,6 +225,24 @@ impl DetectorGraphDecoder {
         scratch: &mut SparseBlossomState,
     ) -> Option<u64> {
         scratch.decode(&self.graph, syndrome, self.obs_mask)
+    }
+
+    /// Decode one detector syndrome into the predicted observable mask and the
+    /// minimum-weight matching cost in the original `edge_weights` units.
+    ///
+    /// This matches PyMatching's `decode(..., return_weight=True)` semantics:
+    /// the weight is the sum of the costs of the edges in the chosen minimum
+    /// weight matching. Returns `None` under the same conditions as
+    /// [`DetectorGraphDecoder::decode`].
+    pub fn decode_with_weight(&self, syndrome: &[u8]) -> Option<(u64, f64)> {
+        if syndrome.len() != self.n_detectors {
+            return None;
+        }
+        with_detector_scratch(|scratch| {
+            scratch
+                .decode_with_weight(&self.graph, syndrome, self.obs_mask)
+                .map(|(mask, weight_int)| (mask, weight_int as f64 * self.weight_scale))
+        })
     }
 
     #[inline]
@@ -384,50 +411,100 @@ impl DetectorGraphDecoder {
         if n_observables > 64 {
             return None;
         }
-        let insts = parse_dem_instructions(text)?;
-        let mut offset = 0i64;
+        let (ops, comps) = parse_dem_program(text)?;
         let mut groups: Vec<DemGroup> = Vec::new();
-        let mut group_index: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut group_index: HashMap<(usize, usize), usize, BuildHasherDefault<GroupKeyHasher>> =
+            HashMap::with_capacity_and_hasher(ops.len().min(65_536), BuildHasherDefault::default());
         let mut state = DemExecState {
             n_errors: 0,
             n_components: 0,
             zero: 0,
             budget: 100_000_000,
         };
-        exec_dem(
-            &insts,
-            &mut offset,
+        exec_dem_program(
+            &ops,
+            &comps,
             n_detectors,
             &mut groups,
             &mut group_index,
             &mut state,
         )?;
         let merged_groups = groups.len();
-        let mut edge_u = Vec::with_capacity(merged_groups);
-        let mut edge_v = Vec::with_capacity(merged_groups);
-        let mut edge_weights = Vec::with_capacity(merged_groups);
-        let mut edge_obs = Vec::with_capacity(merged_groups);
-        for group in groups {
-            let (u, v) = group.key;
+        // The program parser already validated endpoints, de-duplicated the
+        // key order (pair endpoints are sorted and boundary edges use
+        // `v == n_detectors`) and rejected zero-weight components, so the
+        // groups are unique unordered edges and `Self::new`'s second dedupe
+        // pass is unnecessary here.
+        let mut max_abs_weight = 0.0f64;
+        let mut all_integral_weight = true;
+        for group in &groups {
             let weight = if group.weight < 0.0 {
                 0.0
             } else {
                 group.weight
             };
-            edge_u.push(u);
-            edge_v.push(v);
-            edge_weights.push(weight);
+            if !weight.is_finite() {
+                return None;
+            }
+            if n_observables < 64 && (group.obs >> n_observables) != 0 {
+                return None;
+            }
+            if weight > max_abs_weight {
+                max_abs_weight = weight;
+            }
+            if weight.round() != weight {
+                all_integral_weight = false;
+            }
+        }
+        // Same discretisation as `DetectorGraphDecoder::new`.
+        const MAX_USER_EDGE_WEIGHT: f64 = 16_777_215.0;
+        let normalising_constant = if all_integral_weight && max_abs_weight <= MAX_USER_EDGE_WEIGHT
+        {
+            1.0
+        } else if max_abs_weight > 0.0 {
+            MAX_USER_EDGE_WEIGHT / max_abs_weight
+        } else {
+            1.0
+        };
+        let weight_scale = 1.0 / (2.0 * normalising_constant);
+        let obs_mask = if n_observables >= 64 {
+            u64::MAX
+        } else {
+            (1u64 << n_observables) - 1
+        };
+        let mut edges = Vec::with_capacity(merged_groups);
+        let mut edge_u = Vec::with_capacity(merged_groups);
+        let mut edge_v = Vec::with_capacity(merged_groups);
+        let mut weight_int = Vec::with_capacity(merged_groups);
+        let mut edge_obs = Vec::with_capacity(merged_groups);
+        for group in &groups {
+            let weight = if group.weight < 0.0 {
+                0.0
+            } else {
+                group.weight
+            };
+            let scaled = (weight * normalising_constant).round();
+            let clamped = scaled.clamp(0.0, MAX_USER_EDGE_WEIGHT);
+            edges.push(DetectorEdge {
+                u: group.u,
+                v: group.v,
+                cost: scaled_cost(weight),
+                observables: group.obs,
+            });
+            edge_u.push(group.u);
+            edge_v.push(group.v);
+            weight_int.push((clamped as u32) << 1);
             edge_obs.push(group.obs);
         }
-        let edges = edge_u.len();
-        let decoder = Self::new(
+        let graph = SparseGraph::build(n_detectors, &edge_u, &edge_v, &weight_int, &edge_obs);
+        let decoder = Self {
             n_detectors,
             n_observables,
-            &edge_u,
-            &edge_v,
-            &edge_weights,
-            &edge_obs,
-        )?;
+            obs_mask,
+            edges,
+            graph,
+            weight_scale,
+        };
         Some((
             decoder,
             DemStats {
@@ -435,7 +512,7 @@ impl DetectorGraphDecoder {
                 components: state.n_components,
                 zero_detector_components: state.zero,
                 merged_groups,
-                edges,
+                edges: merged_groups,
             },
         ))
     }
@@ -447,10 +524,65 @@ enum DemComp {
     Pair(usize, usize, u64),
 }
 
-enum DemInst {
-    Error { p: f64, comps: Vec<DemComp> },
+/// Flat DEM program op. `Error` indexes a shared component arena instead of
+/// owning a `Vec` per instruction (the old tree layout allocated two vectors
+/// per error line during parsing).
+enum DemOp {
+    /// `len == 0` encodes `p == 0` (legacy counts the instruction and skips
+    /// its components), so a positive probability with no targets still has
+    /// `len >= 1` (its final empty component is pushed as `DemComp::Zero`).
+    Error {
+        weight: f64,
+        start: usize,
+        len: usize,
+    },
     Shift(i64),
-    Repeat(usize, Vec<DemInst>),
+    Repeat {
+        count: usize,
+        body_end: usize,
+    },
+}
+
+/// Small non-cryptographic hasher for `(usize, usize)` group keys (FxHash).
+#[derive(Default)]
+struct GroupKeyHasher {
+    hash: u64,
+}
+
+impl GroupKeyHasher {
+    #[inline]
+    fn add(&mut self, value: u64) {
+        self.hash = (self.hash.rotate_left(5) ^ value).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl Hasher for GroupKeyHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.hash
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.add(byte as u64);
+        }
+    }
+
+    #[inline]
+    fn write_u32(&mut self, value: u32) {
+        self.add(value as u64);
+    }
+
+    #[inline]
+    fn write_u64(&mut self, value: u64) {
+        self.add(value);
+    }
+
+    #[inline]
+    fn write_usize(&mut self, value: usize) {
+        self.add(value as u64);
+    }
 }
 
 struct DemExecState {
@@ -461,7 +593,8 @@ struct DemExecState {
 }
 
 struct DemGroup {
-    key: (usize, usize),
+    u: usize,
+    v: usize,
     weight: f64,
     obs: u64,
 }
@@ -485,7 +618,11 @@ fn push_dem_component(dets: &mut Vec<usize>, obs: u64, comps: &mut Vec<DemComp>)
     Some(())
 }
 
-fn parse_dem_error(line: &str) -> Option<DemInst> {
+fn parse_dem_error_into(
+    line: &str,
+    comps: &mut Vec<DemComp>,
+    dets: &mut Vec<usize>,
+) -> Option<(f64, usize, usize)> {
     let mut rest = line.strip_prefix("error")?;
     if rest.starts_with('[') {
         let end = rest.find(']')?;
@@ -499,31 +636,43 @@ fn parse_dem_error(line: &str) -> Option<DemInst> {
     }
     if p == 0.0 {
         // Legacy counts the error instruction but skips target parsing.
-        return Some(DemInst::Error {
-            p,
-            comps: Vec::new(),
-        });
+        return Some((0.0, comps.len(), 0));
     }
-    let targets = &open[close + 1..];
-    let mut comps = Vec::new();
-    let mut dets: Vec<usize> = Vec::new();
+    let targets = &open.as_bytes()[close + 1..];
+    let start = comps.len();
+    dets.clear();
     let mut obs = 0u64;
-    for tok in targets.split_whitespace() {
-        if tok == "^" {
-            push_dem_component(&mut dets, obs, &mut comps)?;
+    let mut i = 0usize;
+    while i < targets.len() {
+        while i < targets.len() && targets[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= targets.len() {
+            break;
+        }
+        let tok_start = i;
+        while i < targets.len() && !targets[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let tok = &targets[tok_start..i];
+        if tok.len() == 1 && tok[0] == b'^' {
+            push_dem_component(dets, obs, comps)?;
             obs = 0;
             continue;
         }
-        let bytes = tok.as_bytes();
-        if bytes.len() < 2 {
+        if tok.len() < 2 {
             return None;
         }
-        match bytes[0] {
+        let digits = &tok[1..];
+        match tok[0] {
             b'D' => {
-                if !bytes[1..].iter().all(|b| b.is_ascii_digit()) {
-                    return None;
+                let mut d: usize = 0;
+                for &b in digits {
+                    if !b.is_ascii_digit() {
+                        return None;
+                    }
+                    d = d.checked_mul(10)?.checked_add((b - b'0') as usize)?;
                 }
-                let d: usize = tok[1..].parse().ok()?;
                 if d > i64::MAX as usize {
                     return None;
                 }
@@ -534,10 +683,13 @@ fn parse_dem_error(line: &str) -> Option<DemInst> {
                 }
             }
             b'L' => {
-                if !bytes[1..].iter().all(|b| b.is_ascii_digit()) {
-                    return None;
+                let mut idx: usize = 0;
+                for &b in digits {
+                    if !b.is_ascii_digit() {
+                        return None;
+                    }
+                    idx = idx.checked_mul(10)?.checked_add((b - b'0') as usize)?;
                 }
-                let idx: usize = tok[1..].parse().ok()?;
                 if idx >= 64 {
                     return None;
                 }
@@ -546,8 +698,9 @@ fn parse_dem_error(line: &str) -> Option<DemInst> {
             _ => return None,
         }
     }
-    push_dem_component(&mut dets, obs, &mut comps)?;
-    Some(DemInst::Error { p, comps })
+    push_dem_component(dets, obs, comps)?;
+    let weight = ((1.0 - p) / p).ln();
+    Some((weight, start, comps.len() - start))
 }
 
 fn parse_dem_shift(line: &str) -> Option<i64> {
@@ -568,19 +721,23 @@ fn parse_dem_shift(line: &str) -> Option<i64> {
     tok.parse::<i64>().ok()
 }
 
-fn parse_dem_instructions(text: &str) -> Option<Vec<DemInst>> {
-    let mut stack: Vec<(usize, Vec<DemInst>)> = vec![(1, Vec::new())];
+fn parse_dem_program(text: &str) -> Option<(Vec<DemOp>, Vec<DemComp>)> {
+    let mut ops: Vec<DemOp> = Vec::new();
+    let mut comps: Vec<DemComp> = Vec::new();
+    let mut repeat_stack: Vec<usize> = Vec::new();
+    let mut dets: Vec<usize> = Vec::new();
     for raw in text.lines() {
         let line = raw.trim();
         if line.is_empty() {
             continue;
         }
         if line == "}" {
-            if stack.len() <= 1 {
-                return None;
+            let start = repeat_stack.pop()?;
+            let end = ops.len();
+            match &mut ops[start] {
+                DemOp::Repeat { body_end, .. } => *body_end = end,
+                _ => return None,
             }
-            let (count, body) = stack.pop()?;
-            stack.last_mut()?.1.push(DemInst::Repeat(count, body));
             continue;
         }
         if let Some(rest) = line.strip_prefix("repeat") {
@@ -590,29 +747,32 @@ fn parse_dem_instructions(text: &str) -> Option<Vec<DemInst>> {
             let body = rest.trim();
             let body = body.strip_suffix('{')?.trim();
             let count: usize = body.parse().ok()?;
-            if stack.len() >= 64 {
+            // The old nested-instruction stack started at length 1 and
+            // refused a push at length >= 64, i.e. at most 63 open repeats.
+            if repeat_stack.len() >= 63 {
                 return None;
             }
-            stack.push((count, Vec::new()));
+            repeat_stack.push(ops.len());
+            ops.push(DemOp::Repeat { count, body_end: 0 });
             continue;
         }
         if line.starts_with("shift_detectors") {
             let k = parse_dem_shift(line)?;
-            stack.last_mut()?.1.push(DemInst::Shift(k));
+            ops.push(DemOp::Shift(k));
             continue;
         }
         if line == "error" || line.starts_with("error(") || line.starts_with("error[") {
-            let inst = parse_dem_error(line)?;
-            stack.last_mut()?.1.push(inst);
+            let (weight, start, len) = parse_dem_error_into(line, &mut comps, &mut dets)?;
+            ops.push(DemOp::Error { weight, start, len });
             continue;
         }
         // Other DEM instructions (detector, logical_observable, ...) do not
         // affect the matching graph or statistics.
     }
-    if stack.len() != 1 {
+    if !repeat_stack.is_empty() {
         return None;
     }
-    Some(stack.pop()?.1)
+    Some((ops, comps))
 }
 
 /// Merge two independent edge weights (log-odds form), matching the reference
@@ -628,46 +788,76 @@ fn dem_merge_weights(a: f64, b: f64) -> f64 {
 
 fn merge_dem_edge(
     groups: &mut Vec<DemGroup>,
-    group_index: &mut HashMap<(usize, usize), usize>,
-    key: (usize, usize),
+    group_index: &mut HashMap<(usize, usize), usize, BuildHasherDefault<GroupKeyHasher>>,
+    u: usize,
+    v: usize,
     weight: f64,
     obs: u64,
 ) {
+    let key = (u, v);
     if let Some(&slot) = group_index.get(&key) {
         groups[slot].weight = dem_merge_weights(weight, groups[slot].weight);
     } else {
         group_index.insert(key, groups.len());
-        groups.push(DemGroup { key, weight, obs });
+        groups.push(DemGroup { u, v, weight, obs });
     }
 }
 
-fn exec_dem(
-    insts: &[DemInst],
-    offset: &mut i64,
+struct DemFrame {
+    start: usize,
+    end: usize,
+    iters_left: usize,
+}
+
+fn exec_dem_program(
+    ops: &[DemOp],
+    comps: &[DemComp],
     n_det: usize,
     groups: &mut Vec<DemGroup>,
-    group_index: &mut HashMap<(usize, usize), usize>,
+    group_index: &mut HashMap<(usize, usize), usize, BuildHasherDefault<GroupKeyHasher>>,
     state: &mut DemExecState,
 ) -> Option<()> {
-    for inst in insts {
+    let mut offset = 0i64;
+    let mut frames: Vec<DemFrame> = Vec::new();
+    let mut pc = 0usize;
+    loop {
+        let limit = frames.last().map_or(ops.len(), |frame| frame.end);
+        if pc >= limit {
+            let Some(frame) = frames.last_mut() else {
+                return Some(());
+            };
+            frame.iters_left -= 1;
+            if frame.iters_left == 0 {
+                let end = frame.end;
+                frames.pop();
+                pc = end;
+            } else {
+                if state.budget == 0 {
+                    return None;
+                }
+                state.budget -= 1;
+                pc = frame.start;
+            }
+            continue;
+        }
         if state.budget == 0 {
             return None;
         }
         state.budget -= 1;
-        match inst {
-            DemInst::Error { p, comps } => {
+        match &ops[pc] {
+            DemOp::Error { weight, start, len } => {
                 state.n_errors += 1;
-                if *p == 0.0 {
+                let weight = *weight;
+                pc += 1;
+                if *len == 0 {
                     continue;
                 }
-                let p = *p;
-                let weight = ((1.0 - p) / p).ln();
-                for comp in comps {
+                for comp in &comps[*start..*start + *len] {
                     state.n_components += 1;
                     match *comp {
                         DemComp::Zero => state.zero += 1,
                         DemComp::Single(d, obs) => {
-                            let shifted = (d as i64).checked_add(*offset)?;
+                            let shifted = (d as i64).checked_add(offset)?;
                             if shifted < 0 {
                                 return None;
                             }
@@ -675,11 +865,11 @@ fn exec_dem(
                             if u >= n_det {
                                 return None;
                             }
-                            merge_dem_edge(groups, group_index, (u, n_det), weight, obs);
+                            merge_dem_edge(groups, group_index, u, n_det, weight, obs);
                         }
                         DemComp::Pair(a, b, obs) => {
-                            let sa = (a as i64).checked_add(*offset)?;
-                            let sb = (b as i64).checked_add(*offset)?;
+                            let sa = (a as i64).checked_add(offset)?;
+                            let sb = (b as i64).checked_add(offset)?;
                             if sa < 0 || sb < 0 {
                                 return None;
                             }
@@ -688,26 +878,33 @@ fn exec_dem(
                             if u >= n_det || v >= n_det || u == v {
                                 return None;
                             }
-                            merge_dem_edge(groups, group_index, (u, v), weight, obs);
+                            merge_dem_edge(groups, group_index, u, v, weight, obs);
                         }
                     }
                 }
             }
-            DemInst::Shift(k) => {
-                *offset = offset.checked_add(*k)?;
+            DemOp::Shift(k) => {
+                offset = offset.checked_add(*k)?;
+                pc += 1;
             }
-            DemInst::Repeat(count, body) => {
-                for _ in 0..*count {
+            DemOp::Repeat { count, body_end } => {
+                if *count == 0 {
+                    pc = *body_end;
+                } else {
                     if state.budget == 0 {
                         return None;
                     }
                     state.budget -= 1;
-                    exec_dem(body, offset, n_det, groups, group_index, state)?;
+                    frames.push(DemFrame {
+                        start: pc + 1,
+                        end: *body_end,
+                        iters_left: *count,
+                    });
+                    pc += 1;
                 }
             }
         }
     }
-    Some(())
 }
 
 #[cfg(test)]
@@ -813,6 +1010,40 @@ mod tests {
         assert_eq!(dec.decode(&[1, 0]), Some(0));
         assert_eq!(dec.decode(&[0, 1]), Some(0));
         assert_eq!(dec.decode(&[0, 0]), Some(0));
+    }
+
+    #[test]
+    fn dem_text_streaming_program_handles_repeat_shift_and_duplicates() {
+        let text = "error(0.0) D0 D1\nrepeat 2 {\n  error(0.2) D0\n  shift_detectors 1\n}\nerror(0.5) D0\n";
+        let (dec, stats) = DetectorGraphDecoder::from_dem_text(4, 1, text).expect("parse dem");
+        assert_eq!(
+            stats,
+            DemStats {
+                error_instructions: 4,
+                components: 3,
+                zero_detector_components: 0,
+                merged_groups: 3,
+                edges: 3,
+            }
+        );
+        assert_eq!(dec.n_edges(), 3);
+        assert_eq!(dec.decode(&[1, 0, 0, 0]), Some(0));
+
+        // D0 D0 cancels (detector toggling), leaving a boundary edge on D1.
+        let dup = "error(0.1) D0 D0 D1 L0\n";
+        let (dec, stats) = DetectorGraphDecoder::from_dem_text(2, 1, dup).expect("parse dem");
+        assert_eq!(
+            stats,
+            DemStats {
+                error_instructions: 1,
+                components: 1,
+                zero_detector_components: 0,
+                merged_groups: 1,
+                edges: 1,
+            }
+        );
+        assert_eq!(dec.decode(&[0, 1]), Some(1));
+        assert_eq!(dec.decode(&[1, 0]), None);
     }
 
     #[test]

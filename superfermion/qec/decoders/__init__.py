@@ -5,6 +5,7 @@ import importlib
 import itertools
 import logging
 import math
+import re
 import warnings
 from functools import cached_property
 from typing import Dict, Any, List, Optional, Tuple, Callable, Union, Sequence
@@ -556,6 +557,19 @@ def _decode_with_native(
     return result, info
 
 
+def _record_weighted(info: Dict[str, Any], decoder: Any) -> Dict[str, Any]:
+    """Add ``weighted=True`` to a ``last_info`` dict for weighted decoders."""
+    weighted = getattr(decoder, "weights", None) is not None
+    if not weighted:
+        weighted = (
+            getattr(decoder, "weights_x", None) is not None
+            or getattr(decoder, "weights_z", None) is not None
+        )
+    if weighted:
+        info["weighted"] = True
+    return info
+
+
 def _decode_batch_generic(
     decoder: Any, syndromes: Any, erasures: Any = None
 ) -> List[List[Tuple[int, str]]]:
@@ -988,23 +1002,50 @@ class MWPMDecoder:
         self, syndromes: Any, erasures: Any = None
     ) -> List[List[Tuple[int, str]]]:
         """Decode many syndromes at once (native Rust batch fast path)."""
-        return _decode_batch_generic(self, syndromes, erasures=erasures)
+        out = _decode_batch_generic(self, syndromes, erasures=erasures)
+        _record_weighted(self.last_info, self)
+        return out
 
     def decode_batch_dense(self, syndromes: Any, erasures: Any = None) -> np.ndarray:
         """Decode many syndromes into a dense ``(n_shots, n_data)`` uint8 array."""
-        return _decode_batch_dense_generic(self, syndromes, erasures=erasures)
+        out = _decode_batch_dense_generic(self, syndromes, erasures=erasures)
+        _record_weighted(self.last_info, self)
+        return out
 
 class UnionFindDecoder:
     """Fast Union-Find Decoder for Surface/Color codes.
 
     Validates decoder output against H*e == s (mod 2) and falls back to
     BP+OSD if the Rust decoder returns syndrome-inconsistent corrections.
+
+    Optional per-data-qubit ``weights`` (e.g. ``log((1-p)/p)``) are accepted
+    just like :class:`MWPMDecoder`; weighted decoding solves the exact
+    minimum-weight matching problem on the given graph.
     """
-    def __init__(self, n_data: int, syndrome_qubit_map: List[List[int]]):
+    def __init__(
+        self,
+        n_data: int,
+        syndrome_qubit_map: List[List[int]],
+        weights: Optional[Sequence[float]] = None,
+    ):
         self.n_data = n_data
         self.map = syndrome_qubit_map
+        # Optional per-data-qubit edge costs (e.g. log((1-p)/p)).
+        self.weights = _normalize_weights(weights, n_data)
         if _HAS_RUST_DECODERS:
-            self._inner = RustUnionFind(n_data, syndrome_qubit_map)
+            if self.weights is None:
+                self._inner = RustUnionFind(n_data, syndrome_qubit_map)
+            else:
+                try:
+                    self._inner = RustUnionFind(
+                        n_data, syndrome_qubit_map, self.weights.tolist()
+                    )
+                except TypeError as exc:
+                    raise TypeError(
+                        "this build of the Rust UnionFindDecoder does not "
+                        "accept weights; rebuild the extension or use "
+                        "MWPMDecoder"
+                    ) from exc
         else:
             self._inner = None
         self.last_info: Dict[str, Any] = {}
@@ -1023,6 +1064,17 @@ class UnionFindDecoder:
     def backend(self) -> str:
         """The backend that produced the most recent correction."""
         return self.last_info.get("backend", "rust" if self._inner else "bposd-fallback")
+
+    @staticmethod
+    def for_repetition(
+        n: int, weights: Optional[Sequence[float]] = None
+    ) -> "UnionFindDecoder":
+        """Create a Union-Find decoder for a repetition code of length n."""
+        return UnionFindDecoder(
+            n_data=n,
+            syndrome_qubit_map=[[k, k + 1] for k in range(n - 1)],
+            weights=weights,
+        )
 
     def decode(self, syndrome: np.ndarray, erasures: Any = None) -> List[Tuple[int, str]]:
         return self.decode_with_info(syndrome, erasures=erasures)[0]
@@ -1046,6 +1098,8 @@ class UnionFindDecoder:
         )
         if native is not None:
             result, info = native
+            if self.weights is not None:
+                info["weighted"] = True
             self.last_info = info
             return result, info
         # Fast path: avoid np.array(..., flatten()) copies when the caller
@@ -1059,6 +1113,8 @@ class UnionFindDecoder:
             kernel=self._kernel,
         )
         self._kernel = info.pop("_kernel_used", self._kernel)
+        if self.weights is not None:
+            info["weighted"] = True
         if erasure_list:
             info["erasures"] = len(erasure_list)
         self.last_info = info
@@ -1068,11 +1124,15 @@ class UnionFindDecoder:
         self, syndromes: Any, erasures: Any = None
     ) -> List[List[Tuple[int, str]]]:
         """Decode many syndromes at once (native Rust batch fast path)."""
-        return _decode_batch_generic(self, syndromes, erasures=erasures)
+        out = _decode_batch_generic(self, syndromes, erasures=erasures)
+        _record_weighted(self.last_info, self)
+        return out
 
     def decode_batch_dense(self, syndromes: Any, erasures: Any = None) -> np.ndarray:
         """Decode many syndromes into a dense ``(n_shots, n_data)`` uint8 array."""
-        return _decode_batch_dense_generic(self, syndromes, erasures=erasures)
+        out = _decode_batch_dense_generic(self, syndromes, erasures=erasures)
+        _record_weighted(self.last_info, self)
+        return out
 
 class BPOSD_Decoder:
     """Belief Propagation + Ordered Statistics Decoding.
@@ -1121,6 +1181,15 @@ class BPOSD_Decoder:
     patterns regardless, so a wide code cannot turn one decode into an
     unbounded search.
 
+    The default is ``osd_order=1``.  At ``osd_order=0`` the systematic
+    reconstruction alone can land in the wrong logical class on degenerate
+    codes -- a single-qubit error on Shor, the repeated surface code, Steane,
+    the colour code or the honeycomb ring can be "corrected" by a weight-3
+    stabiliser-equivalent pattern that flips the logical operator.  Order 1
+    searches all single free-variable flips and removes those failures at a
+    small latency cost (a few percent on the codes measured), while
+    ``osd_order=-1`` still selects plain BP for callers who want it.
+
     Args:
         h_matrix: Parity-check matrix (n_checks × n_qubits).
                   If None, builds a repetition-code matrix from
@@ -1128,11 +1197,14 @@ class BPOSD_Decoder:
         n_data: Number of data qubits.
         syndrome_qubit_map: List mapping each syndrome bit to
                             connected data qubits [[q0,q1], [q1,q2], ...].
-        error_rate: Physical error probability p (default 0.01).
-        max_iter: Maximum BP iterations (default 100).
+        error_rate: Physical error probability p in (0, 1) (default 0.01).
+        max_iter: Maximum BP iterations, >= 0 (default 100).  ``0`` skips BP
+            and relies on the OSD stage.
         osd_order: How many free-variable flips OSD enumerates. ``0`` = the
             systematic reconstruction only, ``1`` = all single flips,
-            ``>= n_free`` = exact minimum weight (default 0).
+            ``>= n_free`` = exact minimum weight (default 1).  A negative
+            value selects plain BP, which raises if BP fails to converge to a
+            syndrome-consistent estimate.
 
     Examples:
         >>> decoder = BPOSD_Decoder(n_data=5, syndrome_qubit_map=[[0,1],[1,2],[2,3],[3,4]])
@@ -1152,14 +1224,38 @@ class BPOSD_Decoder:
         syndrome_qubit_map: Optional[List[List[int]]] = None,
         error_rate: float = 0.01,
         max_iter: int = 100,
-        osd_order: int = 0,
+        osd_order: int = 1,
     ):
-        self._h: Optional[np.ndarray] = h_matrix
-        self._n_data = n_data
+        if isinstance(max_iter, bool) or not isinstance(max_iter, (int, np.integer)):
+            raise TypeError(f"max_iter must be an integer, got {max_iter!r}")
+        if int(max_iter) < 0:
+            raise ValueError(f"max_iter must be >= 0, got {max_iter}")
+        if isinstance(osd_order, bool) or not isinstance(osd_order, (int, np.integer)):
+            raise TypeError(f"osd_order must be an integer, got {osd_order!r}")
+        try:
+            p = float(error_rate)
+        except (TypeError, ValueError):
+            raise ValueError(f"error_rate must be a real number, got {error_rate!r}") from None
+        if isinstance(error_rate, bool) or not math.isfinite(p) or not (0.0 < p < 1.0):
+            raise ValueError(
+                f"error_rate must be strictly between 0 and 1, got {error_rate!r}"
+            )
+        if int(n_data) < 0:
+            raise ValueError(f"n_data must be >= 0, got {n_data}")
+
+        self._h: Optional[np.ndarray] = None
+        if h_matrix is not None:
+            H = np.asarray(h_matrix, dtype=np.int32)
+            if H.ndim != 2:
+                raise ValueError(f"h_matrix must be 2-D, got shape {H.shape}")
+            if H.size and not np.all((H == 0) | (H == 1)):
+                raise ValueError("h_matrix entries must be 0 or 1")
+            self._h = H
+        self._n_data = int(n_data)
         self._syndrome_map = syndrome_qubit_map or []
-        self._p = error_rate
-        self._max_iter = max_iter
-        self._osd_order = osd_order
+        self._p = p
+        self._max_iter = int(max_iter)
+        self._osd_order = int(osd_order)
 
         # Build parity-check matrix from syndrome map if not provided
         if self._h is None and self._syndrome_map:
@@ -1167,9 +1263,14 @@ class BPOSD_Decoder:
             n_qubits = self._n_data if self._n_data > 0 else n_checks + 1
             self._h = np.zeros((n_checks, n_qubits), dtype=np.int32)
             for a, qubits in enumerate(self._syndrome_map):
-                for q in qubits:
-                    if q < n_qubits:
-                        self._h[a, q] = 1
+                for raw in qubits:
+                    q = int(raw)
+                    if q < 0 or q >= n_qubits:
+                        raise ValueError(
+                            f"syndrome_qubit_map qubit {q} out of range for "
+                            f"n_data={n_qubits}"
+                        )
+                    self._h[a, q] = 1
 
     @staticmethod
     def for_repetition(n: int) -> "BPOSD_Decoder":
@@ -1184,27 +1285,42 @@ class BPOSD_Decoder:
             syndrome: Binary syndrome vector (n_checks,).
 
         Returns:
-            List of (qubit_index, pauli_type) correction pairs.  The result
-            always reproduces ``syndrome``.  With ``osd_order >= 1`` it is the
+            List of (qubit_index, pauli_type) correction pairs.  Every returned
+            correction reproduces ``syndrome`` (``H @ e == syndrome`` mod 2);
+            otherwise this method raises ``ValueError`` instead of returning a
+            silently invalid result.  With ``osd_order >= 1`` it is the
             lightest candidate the OSD search can reach, and that search is
             exhaustive once ``osd_order >= n_free`` (``n_qubits - rank(H)``)
             *and* ``2**n_free - 1`` fits the ``_OSD_MAX_CANDIDATES`` cap
             (``n_free <= 17``); the class docstring gives the brute-force
-            comparison and what the cap costs.  With the default ``osd_order=0`` OSD
+            comparison and what the cap costs.  With ``osd_order=0`` OSD
             scores only the systematic reconstruction when it runs at all, so
-            the result is a valid correction but not necessarily a light one.
+            the result is a valid correction but not necessarily a light one;
+            the default is ``osd_order=1``.
+
+        Raises:
+            ValueError: if no parity-check matrix is configured, the syndrome
+                has the wrong length or entries outside {0, 1}, or the
+                syndrome is not in the column space of ``h_matrix`` (no
+                correction can reproduce it).
         """
         s = np.array(syndrome, dtype=np.int32).flatten()
 
         if self._h is None:
-            # No parity-check matrix available — return empty
-            return []
+            raise ValueError(
+                "BPOSD_Decoder has no parity-check matrix; pass h_matrix or "
+                "a non-empty syndrome_qubit_map"
+            )
 
         H = self._h
         n_checks, n_qubits = H.shape
 
         if len(s) != n_checks:
-            return []
+            raise ValueError(
+                f"syndrome must have length {n_checks}, got {len(s)}"
+            )
+        if not np.all((s == 0) | (s == 1)):
+            raise ValueError("syndrome entries must be 0 or 1")
 
         # ── Belief Propagation ────────────────────────────────
         # Initialize log-likelihood ratios
@@ -1226,6 +1342,7 @@ class BPOSD_Decoder:
                 v2c[i, a] = prior_llr
 
         converged = False
+        error_est = np.zeros(n_qubits, dtype=np.int32)
         for _ in range(self._max_iter):
             # ── Check → Variable messages ──────────────────
             for a in range(n_checks):
@@ -1270,11 +1387,10 @@ class BPOSD_Decoder:
         # lightest one (a stabiliser times the true error is equally valid and
         # decodes to a logical failure).  With ``osd_order >= 1`` OSD therefore
         # always runs and the lighter of the two valid solutions is kept.  At
-        # the default ``osd_order == 0`` a converged BP result is left alone,
-        # which keeps the fast path unchanged.
+        # ``osd_order == 0`` a converged BP result is left alone, which keeps
+        # the fast path available to callers who ask for it.
         run_osd = (
             self._osd_order >= 0
-            and n_checks <= n_qubits
             and (not converged or self._osd_order >= 1)
         )
         if run_osd:
@@ -1287,6 +1403,12 @@ class BPOSD_Decoder:
                 pass
             else:
                 error_est = osd_est
+
+        if not np.array_equal((H @ error_est) % 2, s):
+            raise ValueError(
+                "syndrome is not in the column space of the parity-check "
+                "matrix; no correction reproduces it"
+            )
 
         # ── Convert error estimate to correction list ──────
         corrections: List[Tuple[int, str]] = []
@@ -1456,12 +1578,21 @@ class NeuralDecoder:
     def name(self) -> str:
         return "neural"
 
+    def _backend_label(self) -> str:
+        """Honest label for the current inference source.
+
+        ``_params is None`` means no JAX network is used at all; parameters
+        present without ``_trained`` come from a randomly initialized model
+        (the built-in ``load_pretrained`` builders), not from training.
+        """
+        if self._params is None:
+            return "untrained-heuristic"
+        return "trained-model" if self._trained else "untrained-jax-model"
+
     @property
     def backend(self) -> str:
         """The backend that produced the most recent correction."""
-        return self.last_info.get(
-            "backend", "trained-model" if self._params is not None else "untrained-heuristic"
-        )
+        return self.last_info.get("backend", self._backend_label())
 
     # ── Registry ───────────────────────────────────────────
 
@@ -1487,8 +1618,10 @@ class NeuralDecoder:
                 ``last_info['backend']``.
 
         Returns:
-            Trained NeuralDecoder instance, or a shape-matched heuristic one
-            when the optional stack is unavailable and ``strict`` is False.
+            NeuralDecoder instance. Built-in models whose weights have not been
+            trained emit a ``RuntimeWarning`` and report an untrained backend
+            label; when the optional stack is unavailable and ``strict`` is
+            False a shape-matched heuristic decoder is returned instead.
 
         Raises:
             KeyError: If model name is not in registry.
@@ -1531,14 +1664,25 @@ class NeuralDecoder:
             return decoder
 
         if builder is not None:
-            return builder()
-
-        n_qubits, n_data, syndrome_map, n_checks = shape
-        if name.startswith("repetition"):
-            return cls._build_repetition_model(n_qubits)
-        return cls._build_surface_model(
-            int(name.split("d")[1]), n_data, n_checks
-        )
+            decoder = builder()
+        else:
+            n_qubits, n_data, syndrome_map, n_checks = shape
+            if name.startswith("repetition"):
+                decoder = cls._build_repetition_model(n_qubits)
+            else:
+                decoder = cls._build_surface_model(
+                    int(name.split("d")[1]), n_data, n_checks
+                )
+        if not getattr(decoder, "_trained", False):
+            warnings.warn(
+                f"NeuralDecoder.load_pretrained('{name}'): the built-in JAX "
+                f"model uses randomly initialized weights and has not been "
+                f"trained; train() it on labelled data or expect heuristic / "
+                f"fallback corrections.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        return decoder
 
     @classmethod
     def _shape_for_model(
@@ -1548,36 +1692,45 @@ class NeuralDecoder:
 
         Used to construct a usable decoder even when the neural stack is
         missing, so ``load_pretrained`` never has to fail for a built-in name.
+        Only ``repetition_dN`` (N >= 2) and ``surface_dD`` (D >= 2) are valid
+        built-in names; malformed names or degenerate distances return None so
+        the registry lookup fails cleanly with a KeyError instead of building
+        a zero-check network.
         """
-        if name.startswith("repetition"):
-            try:
-                n = int(name.split("d")[1])
-            except (IndexError, ValueError):
-                return None
-            smap = [[k, k + 1] for k in range(max(0, n - 1))]
-            return n, n, smap, len(smap)
-        if name.startswith("surface"):
-            try:
-                d = int(name.split("d")[1])
-            except (IndexError, ValueError):
-                return None
-            smap = cls._surface_check_map(d) or []
-            return d * d, d * d, smap, len(smap)
-        return None
+        match = re.fullmatch(r"(surface|repetition)_d(\d+)", name)
+        if match is None:
+            return None
+        family, raw_d = match.groups()
+        size = int(raw_d)
+        if size < 2:
+            return None
+        if family == "repetition":
+            smap = [[k, k + 1] for k in range(size - 1)]
+            return size, size, smap, len(smap)
+        smap = cls._surface_check_map(size) or []
+        if not smap:
+            return None
+        return size * size, size * size, smap, len(smap)
 
     @staticmethod
     def _surface_check_map(d: int) -> Optional[List[List[int]]]:
-        """Data-qubit lists of the 2D surface-code stabilisers, if available.
+        """Z-check support of the 2D surface code: the X-error sector.
 
-        The registry used to hard-code 12 checks for ``surface_d3`` while
-        ``SurfaceCode2D(3).stabilizers()`` returns 8, so the network input size
-        and the validation matrix disagreed. Deriving the map keeps them equal.
+        The decoder outputs X corrections, and X errors are detected by the
+        Z-type checks (``H_Z e_X = s_Z``).  The previous implementation stacked
+        the X and Z stabilisers into one full-row-rank matrix: the network
+        took a mixed syndrome whose width did not match an actual Z-check
+        syndrome (8 vs 6 bits for d=3, 24 vs 20 for d=5), and every syndrome
+        was forced into a single binary sector even though a CSS code needs
+        two independent ones.  Returning only ``z_checks`` makes the network
+        input match the syndrome it is fed (``d*(d-1)`` rows: 6 for d=3, 20
+        for d=5).
         """
         try:
             from ..codes.topological import SurfaceCode2D
 
-            x_checks, z_checks = SurfaceCode2D(distance=d).stabilizers()
-            return [list(c) for c in x_checks] + [list(c) for c in z_checks]
+            _x_checks, z_checks = SurfaceCode2D(distance=d).stabilizers()
+            return [list(c) for c in z_checks]
         except Exception:  # noqa: BLE001 - shape hint only, never fatal
             return None
 
@@ -1593,7 +1746,7 @@ class NeuralDecoder:
         (QEC-D7)
         """
         names = list(cls._registry.keys()) + [
-            "repetition_d3", "repetition_d5", "surface_d3",
+            "repetition_d3", "repetition_d5", "surface_d3", "surface_d5",
         ]
         return list(dict.fromkeys(names))
 
@@ -1607,6 +1760,11 @@ class NeuralDecoder:
         correction: ``decode([0,1,1,0])`` returned ``[0. 0.6 0.6 0.6 0.]`` and
         0/16 of those vectors were valid corrections (DEC-1).
         """
+        s_flat = np.asarray(syndrome).ravel()
+        if self.n_checks > 0 and s_flat.size != self.n_checks:
+            raise ValueError(
+                f"syndrome must have length {self.n_checks}, got {s_flat.size}"
+            )
         if self._params is None:
             s = np.array(syndrome, dtype=np.float32).flatten()
             probs = np.zeros(self.n_qubits or len(s) + 1, dtype=np.float32)
@@ -1642,12 +1800,14 @@ class NeuralDecoder:
     ) -> Tuple[List[Tuple[int, str]], Dict[str, Any]]:
         """Decode and report the backend, validity and the raw probabilities."""
         s = np.array(syndrome, dtype=np.int32).flatten()
+        if self.n_checks > 0 and s.size != self.n_checks:
+            raise ValueError(
+                f"syndrome must have length {self.n_checks}, got {s.size}"
+            )
         probs = self.predict_proba(s)
         info: Dict[str, Any] = {
             "decoder": self.name,
-            "backend": (
-                "trained-model" if self._params is not None else "untrained-heuristic"
-            ),
+            "backend": self._backend_label(),
             "syndrome_valid": False,
             "fallback_used": False,
             "fallback_error": None,
@@ -1834,7 +1994,16 @@ class NeuralDecoder:
 
     @classmethod
     def _build_repetition_model(cls, n: int) -> "NeuralDecoder":
-        """Build a pre-initialized model for repetition code of length n."""
+        """Build a randomly initialized model for repetition code of length n.
+
+        The weights are NOT trained; ``_trained`` stays False so the backend
+        label and load warning report this honestly.
+        """
+        if isinstance(n, bool) or not isinstance(n, (int, np.integer)):
+            raise ValueError(f"repetition model length must be an integer, got {n!r}")
+        n = int(n)
+        if n < 2:
+            raise ValueError(f"repetition model requires n >= 2, got {n}")
         import jax
         import jax.numpy as jnp
         decoder = cls(
@@ -1849,23 +2018,41 @@ class NeuralDecoder:
         key = jax.random.PRNGKey(0)
         dummy = jnp.zeros((1, n - 1), dtype=jnp.float32)
         decoder._params = decoder._model.init(key, dummy)
-        decoder._trained = True
         return decoder
 
     @classmethod
     def _build_surface_model(cls, d: int, n_data: int = 0, n_checks: int = 0) -> "NeuralDecoder":
-        """Build a pre-initialized model for surface code of distance d."""
+        """Build a randomly initialized model for surface code of distance d.
+
+        The weights are NOT trained; ``_trained`` stays False so the backend
+        label and load warning report this honestly.
+        """
+        if (
+            isinstance(d, bool)
+            or not isinstance(d, (int, np.integer))
+            or int(d) < 2
+        ):
+            raise ValueError(
+                f"surface model distance must be an integer >= 2, got {d!r}"
+            )
+        d = int(d)
         import jax
         import jax.numpy as jnp
         syndrome_map = cls._surface_check_map(d) or []
         n_data = n_data or d * d
         # Keep the network input width equal to the number of rows of the
-        # validation matrix; the old hard-coded 12 disagreed with the 8
+        # validation matrix; the old hard-coded 12 disagreed with the
         # stabilisers that SurfaceCode2D(3) actually exposes.
         if syndrome_map:
             n_checks = len(syndrome_map)
         elif n_checks <= 0:
-            n_checks = 2 * d * (d - 1)
+            # Z-check sector of SurfaceCode2D: d rows x (d - 1) pairs.
+            n_checks = d * (d - 1)
+        if n_data <= 0 or n_checks <= 0:
+            raise ValueError(
+                f"surface model d={d} needs positive n_data and n_checks, "
+                f"got n_data={n_data}, n_checks={n_checks}"
+            )
         decoder = cls(
             n_qubits=n_data,
             n_checks=n_checks,
@@ -1877,7 +2064,6 @@ class NeuralDecoder:
         key = jax.random.PRNGKey(42)
         dummy = jnp.zeros((1, n_checks), dtype=jnp.float32)
         decoder._params = decoder._model.init(key, dummy)
-        decoder._trained = True
         return decoder
 
 
@@ -2162,6 +2348,7 @@ class CSSDecoder:
                 "fallback_used": False,
                 "syndrome_valid": True,
             }
+            _record_weighted(self.last_info, self)
             return np.zeros((0, self.n_data), dtype=np.uint8)
         if erasures_x is None:
             dense_x = self.x_decoder.decode_batch_dense(z_arr)
@@ -2198,6 +2385,7 @@ class CSSDecoder:
             "x_error_sector": _css_sector_summary(info_x),
             "z_error_sector": _css_sector_summary(info_z),
         }
+        _record_weighted(self.last_info, self)
         return out
 
     def decode_batch(
@@ -2225,8 +2413,254 @@ class CSSDecoder:
 # ── Circuit-level detector error model decoder ──────────────────────────────
 
 
+class _HypergraphBPOSD:
+    """BP + OSD decoder for detector error models with hyperedges.
+
+    ``DetectorErrorModelDecoder`` uses the Rust weighted-MWPM graph path when
+    every DEM component touches at most two detectors.  General detector
+    error models (for example color codes or circuits built with
+    ``decompose_errors=False``) contain mechanisms touching three or more
+    detectors; those cannot be represented by a matching graph.  This class
+    decodes the full parity-check matrix ``H`` (detectors x mechanisms) with
+    sum-product belief propagation followed by ordered-statistics decoding
+    (OSD) when BP does not converge (or when ``osd_order >= 1``, to refine the
+    BP solution).
+
+    Each mechanism keeps its own DEM probability, so OSD compares candidates
+    with the negative log-likelihood ``sum(log((1 - p) / p) * e)`` instead of
+    Hamming weight.  ``osd_order == 0`` uses the systematic OSD-0 solution
+    when OSD runs; ``osd_order >= 1`` additionally tests every single
+    free-column flip (OSD-1).  A negative ``osd_order`` skips OSD entirely.
+    """
+
+    def __init__(
+        self,
+        n_detectors: int,
+        n_observables: int,
+        columns: List[Tuple[int, int, float]],
+        max_iter: int = 50,
+        osd_order: int = 1,
+    ) -> None:
+        self.n_detectors = int(n_detectors)
+        self.n_observables = int(n_observables)
+        self.n_mechanisms = len(columns)
+        self.max_iter = max(0, int(max_iter))
+        self.osd_order = int(osd_order)
+        self.obs_masks: List[int] = [int(obs_mask) for _d, obs_mask, _p in columns]
+        ps = np.empty(self.n_mechanisms, dtype=np.float64)
+        H = np.zeros(
+            (self.n_detectors, self.n_mechanisms), dtype=np.uint8
+        )
+        for j, (det_mask, _obs_mask, p) in enumerate(columns):
+            mask = int(det_mask)
+            while mask:
+                lsb = mask & -mask
+                d = lsb.bit_length() - 1
+                mask ^= lsb
+                H[d, j] = 1
+            ps[j] = float(p)
+        self.H = H
+        ps = np.clip(ps, 1e-12, 1.0 - 1e-12)
+        self.prior = np.log((1.0 - ps) / ps)
+
+        ei, ej = np.nonzero(H)
+        self.ei = ei.astype(np.intp)
+        self.ej = ej.astype(np.intp)
+        self.n_edges = int(ei.size)
+        counts = np.bincount(self.ei, minlength=self.n_detectors)
+        self.active_rows = np.flatnonzero(counts)
+        self.row_to_active = np.full(self.n_detectors, -1, dtype=np.intp)
+        self.row_to_active[self.active_rows] = np.arange(
+            self.active_rows.size, dtype=np.intp
+        )
+        if self.n_edges:
+            self.e_active = self.row_to_active[self.ei]
+        else:
+            self.e_active = np.empty(0, dtype=np.intp)
+        self.starts = np.zeros(self.active_rows.size, dtype=np.intp)
+        if self.active_rows.size > 1:
+            self.starts[1:] = np.cumsum(counts[self.active_rows])[:-1]
+
+    def _syndrome_of(self, error: np.ndarray) -> np.ndarray:
+        """Return ``H @ error mod 2`` using the sparse edge list."""
+        if self.n_edges == 0:
+            return np.zeros(self.n_detectors, dtype=np.int64)
+        weights = error[self.ej].astype(np.float64)
+        return (
+            np.bincount(
+                self.ei, weights=weights, minlength=self.n_detectors
+            ).astype(np.int64)
+            & 1
+        )
+
+    def _bp(
+        self, syndrome: np.ndarray
+    ) -> Tuple[np.ndarray, np.ndarray, bool, int]:
+        total = self.prior.copy()
+        e_hard = (total < 0.0).astype(np.uint8)
+        if self.n_edges == 0 or self.max_iter == 0:
+            converged = bool(
+                np.array_equal(self._syndrome_of(e_hard), syndrome)
+            )
+            return e_hard, total, converged, 0
+
+        n_active = self.active_rows.size
+        s_active = syndrome[self.active_rows].astype(np.int64)
+        v2c = self.prior[self.ej].copy()
+        c2v = np.zeros(self.n_edges, dtype=np.float64)
+        converged = False
+        iters = 0
+        for it in range(self.max_iter):
+            iters = it + 1
+            sign = np.where(v2c < 0.0, -1.0, 1.0)
+            logabs = np.log(
+                np.maximum(np.tanh(0.5 * np.abs(v2c)), 1e-300)
+            )
+            total_log = np.add.reduceat(logabs, self.starts)
+            neg = (
+                np.bincount(
+                    self.e_active,
+                    weights=(v2c < 0.0).astype(np.float64),
+                    minlength=n_active,
+                ).astype(np.int64)
+                & 1
+            )
+            neg ^= s_active
+            total_sign = np.where(neg == 0, 1.0, -1.0)
+            log_excl = total_log[self.e_active] - logabs
+            mag = np.minimum(
+                np.exp(np.clip(log_excl, -745.0, 0.0)), 1.0 - 1e-12
+            )
+            sgn_excl = total_sign[self.e_active] * sign
+            c2v = 2.0 * np.arctanh(
+                np.clip(sgn_excl * mag, -(1.0 - 1e-12), 1.0 - 1e-12)
+            )
+            sums = np.bincount(
+                self.ej, weights=c2v, minlength=self.n_mechanisms
+            )
+            total = self.prior + sums
+            e_hard = (total < 0.0).astype(np.uint8)
+            if np.array_equal(self._syndrome_of(e_hard), syndrome):
+                converged = True
+                break
+            v2c = total[self.ej] - c2v
+        return e_hard, total, converged, iters
+
+    def _osd(
+        self, syndrome: np.ndarray, total: np.ndarray
+    ) -> Optional[np.ndarray]:
+        m, n = self.H.shape
+        order = np.argsort(total, kind="stable")
+        Hp = np.ascontiguousarray(self.H[:, order])
+        sv = syndrome.astype(np.uint8).copy()
+        pivots: List[int] = []
+        row = 0
+        for col in range(n):
+            if row >= m:
+                break
+            nz = np.flatnonzero(Hp[row:, col])
+            if nz.size == 0:
+                continue
+            pivot_row = row + int(nz[0])
+            if pivot_row != row:
+                tmp = Hp[row].copy()
+                Hp[row] = Hp[pivot_row]
+                Hp[pivot_row] = tmp
+                tmp_b = sv[row]
+                sv[row] = sv[pivot_row]
+                sv[pivot_row] = tmp_b
+            others = np.flatnonzero(Hp[:, col])
+            if others.size > 1:
+                others = others[others != row]
+                Hp[others] ^= Hp[row]
+                sv[others] ^= sv[row]
+            pivots.append(col)
+            row += 1
+        rank = row
+        if rank < m and np.any(sv[rank:]):
+            return None
+
+        e_perm = np.zeros(n, dtype=np.uint8)
+        if pivots:
+            e_perm[np.asarray(pivots, dtype=np.intp)] = sv[:rank]
+        base = np.zeros(n, dtype=np.uint8)
+        base[order] = e_perm
+        best = base
+        best_cost = float(self.prior @ base)
+
+        if self.osd_order >= 1 and rank < n:
+            pivot_mask = np.zeros(n, dtype=bool)
+            if pivots:
+                pivot_mask[np.asarray(pivots, dtype=np.intp)] = True
+            free_cols = np.flatnonzero(~pivot_mask)
+            A = Hp[:rank][:, free_cols]
+            pivot_orig = (
+                order[np.asarray(pivots, dtype=np.intp)]
+                if pivots
+                else np.empty(0, dtype=np.intp)
+            )
+            w = self.prior[pivot_orig] * (
+                1.0 - 2.0 * sv[:rank].astype(np.float64)
+            )
+            delta = (
+                self.prior[order[free_cols]]
+                + A.T.astype(np.float64) @ w
+            )
+            best_flip = int(np.argmin(delta))
+            if delta[best_flip] < 0.0:
+                trial = base.copy()
+                trial[order[free_cols[best_flip]]] = 1
+                toggle = A[:, best_flip].astype(bool)
+                if np.any(toggle):
+                    trial[pivot_orig[toggle]] ^= 1
+                if np.array_equal(self._syndrome_of(trial), syndrome):
+                    cost = float(self.prior @ trial)
+                    if cost < best_cost:
+                        best = trial
+        return best
+
+    def decode(
+        self, syndrome: np.ndarray
+    ) -> Optional[Tuple[int, int, int, bool, bool]]:
+        """Decode one detector syndrome.
+
+        Returns ``(observable_mask, n_selected, iterations, converged,
+        osd_used)`` or ``None`` when the syndrome has no solution.
+        """
+        s = np.asarray(syndrome, dtype=np.uint8).ravel()
+        e_bp, total, converged, iters = self._bp(s)
+        osd_used = False
+        if self.osd_order < 0:
+            e = e_bp if converged else None
+        elif converged and self.osd_order == 0:
+            e = e_bp
+        else:
+            e_osd = self._osd(s, total)
+            osd_used = True
+            if e_osd is None:
+                e = e_bp if converged else None
+            elif converged:
+                cost_bp = float(self.prior @ e_bp)
+                cost_osd = float(self.prior @ e_osd)
+                e = e_bp if cost_bp <= cost_osd else e_osd
+            else:
+                e = e_osd
+        if e is None or not np.array_equal(self._syndrome_of(e), s):
+            return None
+        pred_mask = 0
+        for j in np.flatnonzero(e):
+            pred_mask ^= self.obs_masks[int(j)]
+        return (
+            int(pred_mask),
+            int(np.count_nonzero(e)),
+            int(iters),
+            bool(converged),
+            bool(osd_used),
+        )
+
+
 class DetectorErrorModelDecoder:
-    """Circuit-level MWPM decoder over a Stim detector error model.
+    """Circuit-level MWPM/hypergraph BP+OSD decoder over a Stim DEM.
 
     Flattened DEM error instructions are split on separators into graphlike
     components; each component contributes an edge between two detectors or
@@ -2238,21 +2672,47 @@ class DetectorErrorModelDecoder:
     represented by any matching graph and are skipped (counted in
     ``stats['zero_detector_components']``).
 
+    When the DEM contains error components touching more than two detectors
+    (color codes, or a circuit requested with ``decompose_errors=False``),
+    matching is impossible.  The decoder then recombines all ``^``-separated
+    components of each error instruction (detectors and observables XOR
+    across components, matching Stim's sampler semantics) into one physical
+    mechanism per instruction and decodes the resulting detector x mechanism
+    parity-check matrix with belief propagation + ordered-statistics decoding
+    (see :class:`_HypergraphBPOSD`).  A circuit whose ``decompose_errors=True``
+    conversion fails (Stim cannot decompose some error, e.g. color code d=5)
+    automatically falls back to ``decompose_errors=False`` and this hypergraph
+    engine.  ``stats['engine']`` reports which path was selected.
+
     Args:
         source: a ``stim.DetectorErrorModel`` or a ``stim.Circuit``. Circuits
             are converted with ``detector_error_model`` using
             ``decompose_errors``.
         decompose_errors: passed to ``Circuit.detector_error_model`` when the
             source is a circuit (default ``True``).
+        osd_order: OSD level for the hypergraph BP+OSD engine (default 1).
+            ``0`` runs OSD-0 when BP does not converge; ``>= 1`` also tests
+            every single free-column flip (OSD-1) and refines converged BP
+            solutions; a negative value disables OSD.  Ignored by the
+            graphlike matching path.
+        max_iter: maximum belief-propagation iterations for the hypergraph
+            engine (default 50).  Ignored by the graphlike matching path.
 
     Raises:
-        ValueError: more than 64 observables, non-graphlike components, or an
+        ValueError: more than 64 observables, an unsupported DEM target, or an
             error probability outside ``[0, 1)``.
     """
 
-    def __init__(self, source: Any, decompose_errors: bool = True):
+    def __init__(
+        self,
+        source: Any,
+        decompose_errors: bool = True,
+        osd_order: int = 1,
+        max_iter: int = 50,
+    ):
         import stim  # noqa: F401 - required to iterate Stim DEM objects
 
+        auto_undecomposed = False
         if RustDetectorGraph is None:
             raise RuntimeError(
                 "DetectorErrorModelDecoder needs "
@@ -2262,9 +2722,18 @@ class DetectorErrorModelDecoder:
         if isinstance(source, str):
             dem = stim.DetectorErrorModel(source)
         elif hasattr(source, "detector_error_model"):
-            dem = source.detector_error_model(
-                decompose_errors=decompose_errors
-            )
+            try:
+                dem = source.detector_error_model(
+                    decompose_errors=decompose_errors
+                )
+            except ValueError:
+                if not decompose_errors:
+                    raise
+                # Stim could not decompose every error into graphlike pieces.
+                # Build the exact undecomposed model and let the hypergraph
+                # BP+OSD engine handle it instead of failing to construct.
+                dem = source.detector_error_model(decompose_errors=False)
+                auto_undecomposed = True
         elif hasattr(source, "flattened"):
             # stim.Circuit also exposes .flattened(), so circuits must be
             # checked for .detector_error_model first.
@@ -2305,8 +2774,13 @@ class DetectorErrorModelDecoder:
                 "zero_detector_components": int(skipped_zero),
                 "merged_groups": int(n_groups),
                 "edges": int(n_edges),
+                "engine": "detector-graph-mwpm",
+                "auto_undecomposed": auto_undecomposed,
             }
             self._inner = inner
+            self._hyper: Optional[_HypergraphBPOSD] = None
+            self._engine = "detector-graph-mwpm"
+            self._auto_undecomposed = auto_undecomposed
             self.last_info = {}
             return
         flat = dem.flattened()
@@ -2317,10 +2791,9 @@ class DetectorErrorModelDecoder:
                 "DetectorErrorModelDecoder supports at most 64 observables, "
                 f"got {n_obs}"
             )
-        groups: Dict[Tuple[int, int], List[Any]] = {}
+        parsed: List[Tuple[float, List[Tuple[List[int], int]]]] = []
         n_errors = 0
-        n_components = 0
-        skipped_zero = 0
+        has_hyperedge = False
         for inst in flat:
             if inst.type != "error":
                 continue
@@ -2341,6 +2814,7 @@ class DetectorErrorModelDecoder:
                     components[-1].append(target)
             if p == 0.0:
                 continue
+            parsed_components: List[Tuple[List[int], int]] = []
             for component in components:
                 dets: List[int] = []
                 obs_mask = 0
@@ -2364,6 +2838,69 @@ class DetectorErrorModelDecoder:
                             f"unsupported DEM target in error instruction: "
                             f"{target!r}"
                         )
+                if len(dets) > 2:
+                    has_hyperedge = True
+                parsed_components.append((dets, obs_mask))
+            parsed.append((p, parsed_components))
+
+        if has_hyperedge:
+            mechanisms: Dict[Tuple[int, int], float] = {}
+            n_zero = 0
+            n_hyper_mechs = 0
+            for p, parsed_components in parsed:
+                det_mask = 0
+                obs_mask = 0
+                for dets, comp_obs in parsed_components:
+                    for d in dets:
+                        det_mask ^= 1 << d
+                    obs_mask ^= comp_obs
+                if det_mask == 0:
+                    n_zero += 1
+                    continue
+                if det_mask.bit_count() > 2:
+                    n_hyper_mechs += 1
+                key = (det_mask, obs_mask)
+                old_p = mechanisms.get(key)
+                if old_p is None:
+                    mechanisms[key] = p
+                else:
+                    mechanisms[key] = old_p * (1.0 - p) + p * (1.0 - old_p)
+            columns = [
+                (det_mask, obs_mask, prob)
+                for (det_mask, obs_mask), prob in sorted(mechanisms.items())
+            ]
+            self._hyper = _HypergraphBPOSD(
+                n_det,
+                n_obs,
+                columns,
+                max_iter=max_iter,
+                osd_order=osd_order,
+            )
+            self._inner = None
+            self._engine = "hypergraph-bposd"
+            self._auto_undecomposed = auto_undecomposed
+            self.n_detectors = n_det
+            self.n_observables = n_obs
+            self.num_edges = 0
+            self.num_mechanisms = len(columns)
+            self.stats: Dict[str, Any] = {
+                "n_detectors": n_det,
+                "n_observables": n_obs,
+                "error_instructions": n_errors,
+                "mechanisms": len(columns),
+                "hyperedge_mechanisms": n_hyper_mechs,
+                "zero_detector_mechanisms": n_zero,
+                "engine": "hypergraph-bposd",
+                "auto_undecomposed": auto_undecomposed,
+            }
+            self.last_info: Dict[str, Any] = {}
+            return
+
+        groups: Dict[Tuple[int, int], List[Any]] = {}
+        n_components = 0
+        skipped_zero = 0
+        for p, parsed_components in parsed:
+            for dets, obs_mask in parsed_components:
                 n_components += 1
                 if not dets:
                     # Pure logical error: no detector syndrome, so no edge.
@@ -2371,14 +2908,8 @@ class DetectorErrorModelDecoder:
                     continue
                 if len(dets) == 1:
                     u, v = dets[0], n_det
-                elif len(dets) == 2:
-                    u, v = sorted(dets)
                 else:
-                    raise ValueError(
-                        "DEM error component touches "
-                        f"{len(dets)} detectors (>2); build the DEM with "
-                        "decompose_errors=True to get a graphlike model"
-                    )
+                    u, v = sorted(dets)
                 key = (u, v)
                 entry = groups.get(key)
                 if entry is None:
@@ -2408,10 +2939,16 @@ class DetectorErrorModelDecoder:
             "zero_detector_components": skipped_zero,
             "merged_groups": len(groups),
             "edges": len(edge_u),
+            "engine": "detector-graph-mwpm",
+            "auto_undecomposed": auto_undecomposed,
         }
         self._inner = RustDetectorGraph(
             n_det, n_obs, edge_u, edge_v, edge_weights, edge_obs
         )
+        self._hyper = None
+        self._engine = "detector-graph-mwpm"
+        self._auto_undecomposed = auto_undecomposed
+        self.num_mechanisms = len(edge_u)
         self.last_info: Dict[str, Any] = {}
 
     @property
@@ -2420,7 +2957,8 @@ class DetectorErrorModelDecoder:
 
     @property
     def backend(self) -> str:
-        return self.last_info.get("backend", "rust")
+        default = "python" if self._hyper is not None else "rust"
+        return self.last_info.get("backend", default)
 
     def _syndrome_list(self, syndrome: Any) -> List[int]:
         arr = np.asarray(syndrome)
@@ -2437,11 +2975,56 @@ class DetectorErrorModelDecoder:
                 raise ValueError("detector syndrome entries must be 0 or 1")
         return [int(b) for b in flat_arr]
 
+    def _hyper_decode_with_info(
+        self, bits: List[int]
+    ) -> Tuple[Optional[np.ndarray], Dict[str, Any]]:
+        result = self._hyper.decode(np.asarray(bits, dtype=np.uint8))
+        info: Dict[str, Any] = {
+            "decoder": self.name,
+            "backend": "python",
+            "engine": "hypergraph-bposd",
+            "syndrome_valid": result is not None,
+            "fallback_used": False,
+            "fallback_error": None,
+            "n_detectors": self.n_detectors,
+            "n_observables": self.n_observables,
+            "n_defects": int(sum(bits)),
+            "weight": None,
+        }
+        if result is None:
+            self.last_info = info
+            return None, info
+        mask, n_selected, iterations, converged, osd_used = result
+        prediction = np.array(
+            [(mask >> obs) & 1 for obs in range(self.n_observables)],
+            dtype=np.uint8,
+        )
+        info["weight"] = int(n_selected)
+        info["prediction_mask"] = int(mask)
+        info["bp_iterations"] = int(iterations)
+        info["bp_converged"] = bool(converged)
+        info["osd_used"] = bool(osd_used)
+        self.last_info = info
+        return prediction, info
+
     def decode_with_info(
         self, syndrome: Any
     ) -> Tuple[Optional[np.ndarray], Dict[str, Any]]:
         bits = self._syndrome_list(syndrome)
-        mask = self._inner.decode(bits)
+        if self._hyper is not None:
+            return self._hyper_decode_with_info(bits)
+        weight: Optional[float] = None
+        decode_with_weight = getattr(self._inner, "decode_with_weight", None)
+        if callable(decode_with_weight):
+            result = decode_with_weight(bits)
+            if result is None:
+                mask = None
+            else:
+                mask = int(result[0])
+                weight = float(result[1])
+        else:
+            # Older extension without weight reporting.
+            mask = self._inner.decode(bits)
         info: Dict[str, Any] = {
             "decoder": self.name,
             "backend": "rust",
@@ -2452,7 +3035,7 @@ class DetectorErrorModelDecoder:
             "n_detectors": self.n_detectors,
             "n_observables": self.n_observables,
             "n_defects": int(sum(bits)),
-            "weight": None,
+            "weight": weight,
         }
         if mask is None:
             self.last_info = info
@@ -2461,7 +3044,9 @@ class DetectorErrorModelDecoder:
             [(int(mask) >> obs) & 1 for obs in range(self.n_observables)],
             dtype=np.uint8,
         )
-        info["weight"] = int(prediction.sum())
+        if weight is None:
+            # Legacy fallback: observable-mask popcount, not a matching cost.
+            info["weight"] = float(prediction.sum())
         info["prediction_mask"] = int(mask)
         self.last_info = info
         return prediction, info
@@ -2470,6 +3055,10 @@ class DetectorErrorModelDecoder:
         """Decode one detector syndrome into a uint8 observable prediction."""
         prediction, info = self.decode_with_info(syndrome)
         if prediction is None:
+            if self._hyper is not None:
+                raise ValueError(
+                    "detector syndrome has no valid hypergraph correction"
+                )
             raise ValueError(
                 "detector syndrome has no perfect matching to the graph "
                 "boundary"
@@ -2505,6 +3094,8 @@ class DetectorErrorModelDecoder:
             elif not np.all((arr == 0) | (arr == 1)):
                 raise ValueError("detector syndrome entries must be 0 or 1")
         arr = np.ascontiguousarray(arr, dtype=np.uint8)
+        if self._hyper is not None:
+            return self._hyper_decode_batch_dense(arr, raise_on_failure)
         shots = int(arr.shape[0])
         predictions, failed = self._inner.decode_batch_dense_observables(arr)
         failed_list = [int(i) for i in failed]
@@ -2526,6 +3117,41 @@ class DetectorErrorModelDecoder:
             )
         return predictions
 
+    def _hyper_decode_batch_dense(
+        self, arr: np.ndarray, raise_on_failure: bool
+    ) -> np.ndarray:
+        shots = int(arr.shape[0])
+        predictions = np.zeros(
+            (shots, self.n_observables), dtype=np.uint8
+        )
+        failed_list: List[int] = []
+        for i in range(shots):
+            result = self._hyper.decode(arr[i])
+            if result is None:
+                failed_list.append(i)
+                continue
+            mask = result[0]
+            for obs in range(self.n_observables):
+                predictions[i, obs] = (mask >> obs) & 1
+        self.last_info = {
+            "decoder": self.name,
+            "backend": "python",
+            "engine": "hypergraph-bposd-batch",
+            "batch_size": shots,
+            "native_decoded": shots - len(failed_list),
+            "failed_shots": failed_list,
+            "syndrome_valid": not failed_list,
+            "fallback_used": False,
+            "fallback_error": None,
+        }
+        if failed_list and raise_on_failure:
+            raise ValueError(
+                f"{len(failed_list)} detector syndrome shot(s) have no "
+                f"valid hypergraph correction (first indices: "
+                f"{failed_list[:5]})"
+            )
+        return predictions
+
     def decode_batch(self, syndromes: Any) -> List[np.ndarray]:
         dense = self.decode_batch_dense(syndromes)
         return [row.copy() for row in dense]
@@ -2535,7 +3161,10 @@ class DetectorErrorModelDecoder:
 NeuralDecoder.register("repetition_d3", lambda: NeuralDecoder._build_repetition_model(3))
 NeuralDecoder.register("repetition_d5", lambda: NeuralDecoder._build_repetition_model(5))
 NeuralDecoder.register(
-    "surface_d3", lambda: NeuralDecoder._build_surface_model(3, 9, 12)
+    "surface_d3", lambda: NeuralDecoder._build_surface_model(3, 9)
+)
+NeuralDecoder.register(
+    "surface_d5", lambda: NeuralDecoder._build_surface_model(5, 25)
 )
 
 __all__ = [

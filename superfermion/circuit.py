@@ -342,9 +342,19 @@ class Circuit:
         """
         if self._use_rust and self._gates_rust is not None:
             records = self._gates_rust.to_gate_records()
+            matrices = getattr(self, "_rust_unitary_matrices", {})
             self._gates = [
-                GateRecord(name=name.upper(), qubits=tuple(q), params=tuple(p))
-                for name, q, p in records
+                GateRecord(
+                    name=name.upper(),
+                    qubits=tuple(q),
+                    params=tuple(p),
+                    matrix=(
+                        matrices.get(index)
+                        if name.upper() == "UNITARY"
+                        else None
+                    ),
+                )
+                for index, (name, q, p) in enumerate(records)
             ]
             self._gates_rust = None  # release Rust memory
             self._use_rust = False

@@ -1656,6 +1656,7 @@ impl SparseBlossomState {
         &mut self,
         region: u32,
         obs: &mut u64,
+        weight: &mut i64,
     ) -> u32 {
         let num_children = self.regions[region as usize].blossom_children.len();
         for i in 0..num_children {
@@ -1675,6 +1676,9 @@ impl SparseBlossomState {
         if match_region != NONE {
             self.regions[match_region as usize].match_region = subblossom;
         }
+        // The blossom's frozen radius is the dual variable of the matching;
+        // add it once when the blossom is shattered into child matches.
+        *weight += self.regions[region as usize].radius.y_intercept();
         let mut index = num_children;
         for i in 0..num_children {
             if self.regions[region as usize].blossom_children[i].region == subblossom {
@@ -1688,14 +1692,19 @@ impl SparseBlossomState {
             let re1 = children[(index + i + 1) % num_children];
             let re2 = children[(index + i + 2) % num_children];
             self.add_match(re1.region, re2.region, re1.edge);
-            self.shatter_blossom_and_extract_matches(re1.region, obs);
+            self.shatter_blossom_and_extract_matches(re1.region, obs, weight);
             i += 2;
         }
         self.del_region(region);
         subblossom
     }
 
-    fn shatter_blossom_and_extract_matches(&mut self, mut region: u32, obs: &mut u64) {
+    fn shatter_blossom_and_extract_matches(
+        &mut self,
+        mut region: u32,
+        obs: &mut u64,
+        weight: &mut i64,
+    ) {
         self.cleanup_shell_area(region);
         let mr = self.regions[region as usize].match_region;
         if mr != NONE {
@@ -1705,6 +1714,10 @@ impl SparseBlossomState {
             {
                 let edge = self.regions[region as usize].match_edge;
                 *obs ^= edge.obs_mask;
+                // Two frozen leaf radii sum to the full path length: each
+                // side grew to half the distance before they collided.
+                *weight += self.regions[region as usize].radius.y_intercept()
+                    + self.regions[mr as usize].radius.y_intercept();
                 self.matched_pairs.push((edge.loc_from, edge.loc_to));
                 self.del_region(mr);
                 self.del_region(region);
@@ -1713,18 +1726,20 @@ impl SparseBlossomState {
         } else if self.regions[region as usize].blossom_children.is_empty() {
             let edge = self.regions[region as usize].match_edge;
             *obs ^= edge.obs_mask;
+            // A leaf matched to the boundary grew the whole path by itself.
+            *weight += self.regions[region as usize].radius.y_intercept();
             self.matched_pairs.push((edge.loc_from, edge.loc_to));
             self.del_region(region);
             return;
         }
         if !self.regions[region as usize].blossom_children.is_empty() {
-            region = self.pair_and_shatter_subblossoms_and_extract_matches(region, obs);
+            region = self.pair_and_shatter_subblossoms_and_extract_matches(region, obs, weight);
         }
         let mr2 = self.regions[region as usize].match_region;
         if mr2 != NONE && !self.regions[mr2 as usize].blossom_children.is_empty() {
-            self.pair_and_shatter_subblossoms_and_extract_matches(mr2, obs);
+            self.pair_and_shatter_subblossoms_and_extract_matches(mr2, obs, weight);
         }
-        self.shatter_blossom_and_extract_matches(region, obs);
+        self.shatter_blossom_and_extract_matches(region, obs, weight);
     }
 
     // ------------------------------------------------------------------
@@ -1735,6 +1750,28 @@ impl SparseBlossomState {
     /// non-binary value or when no perfect matching exists (an odd number of
     /// defects inside a component with no boundary).
     pub fn decode(&mut self, g: &SparseGraph, syndrome: &[u8], obs_mask: u64) -> Option<u64> {
+        self.decode_with_weight(g, syndrome, obs_mask)
+            .map(|(obs, _)| obs)
+    }
+
+    /// Decode one detector syndrome and also return the total discrete weight
+    /// of the chosen matching.
+    ///
+    /// Weights are accumulated during blossom shattering exactly like the
+    /// reference PyMatching implementation: a frozen region's
+    /// `Varying::y_intercept()` is the radius at which it stopped growing. Two
+    /// matched leaves therefore contribute half a path each (their sum is the
+    /// full path length) and a leaf matched to the boundary contributes its
+    /// whole radius. The weight is in the same doubled integer units as the
+    /// `SparseGraph` edge weights (each edge weight was multiplied by two so
+    /// collision times stay integral), so callers divide by
+    /// `2 * normalising_constant` to recover the original cost units.
+    pub fn decode_with_weight(
+        &mut self,
+        g: &SparseGraph,
+        syndrome: &[u8],
+        obs_mask: u64,
+    ) -> Option<(u64, i64)> {
         let n = g.n_detectors();
         if syndrome.len() != n {
             return None;
@@ -1750,7 +1787,7 @@ impl SparseBlossomState {
             }
         }
         if self.defects.is_empty() {
-            return Some(0);
+            return Some((0, 0));
         }
         self.reset_state(n);
         for idx in 0..self.defects.len() {
@@ -1777,15 +1814,16 @@ impl SparseBlossomState {
             return None;
         }
         let mut obs = 0u64;
+        let mut weight = 0i64;
         for idx in 0..self.defects.len() {
             let node = self.defects[idx];
             if self.nodes[node as usize].region_that_arrived != NONE {
                 let top = self.nodes[node as usize].region_that_arrived_top;
-                self.shatter_blossom_and_extract_matches(top, &mut obs);
+                self.shatter_blossom_and_extract_matches(top, &mut obs, &mut weight);
             }
         }
         debug_assert_eq!(self.region_free.len(), self.regions.len());
         debug_assert_eq!(self.alt_free.len(), self.alt_nodes.len());
-        Some(obs & obs_mask)
+        Some((obs & obs_mask, weight))
     }
 }

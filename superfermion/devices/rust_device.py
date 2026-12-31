@@ -515,6 +515,33 @@ def _has_reset(circuit: Circuit) -> bool:
     return any(g.name.upper() == "RESET" for g in circuit._gates)
 
 
+def _python_stabilizer_supported(circuit: Circuit) -> bool:
+    """True when every gate is a Clifford the Python tableau can replay.
+
+    Used by ``_run_stabilizer`` to fall back to
+    ``devices._stabilizer_traj`` when the Rust static tableau rejects a
+    Clifford gate it does not implement yet (``SXDG``, ``ECR``, ``ISWAP``,
+    parameterised Clifford rotations, and single-qubit Clifford ``UNITARY``
+    records).  Classification passes the gate parameters and matrix, so a
+    non-Clifford rotation such as ``RX(0.5)`` is still rejected.
+    """
+    from superfermion.devices._stabilizer_traj import stabilizer_gate_supported
+
+    circuit._ensure_gates()
+    for g in circuit._gates:
+        name = g.name.upper()
+        if name in ("MEASURE", "RESET"):
+            continue
+        if not stabilizer_gate_supported(
+            name,
+            g.qubits,
+            getattr(g, "params", ()),
+            getattr(g, "matrix", None),
+        ):
+            return False
+    return True
+
+
 class RustDevice:
     """High-performance local simulator backed entirely by Rust.
 
@@ -645,8 +672,9 @@ class RustDevice:
 
         Requires ``shots > 0`` and ``method='statevector'`` (or ``'mps'``,
         where the per-shot replay collapses the MPS itself and ``bond_dim``
-        sets the max bond) on CPU — the collapsed mixture cannot be
-        represented as a pure state, matching PennyLane's one-shot
+        sets the max bond, or ``'stabilizer'``, which replays the per-shot
+        Clifford tableau in pure Python) on CPU — the collapsed mixture
+        cannot be represented as a pure state, matching PennyLane's one-shot
         semantics for finite shots.
         """
         if self._hardware != "cpu":
@@ -656,13 +684,15 @@ class RustDevice:
                 "trajectory engine is CPU-only.\n"
                 "  Fix: sf.run(circuit, device='cpu', shots=...)"
             )
-        if self._method not in ("statevector", "mps"):
+        if self._method not in ("statevector", "mps", "stabilizer"):
             raise RuntimeError(
                 "Mid-circuit measurement circuits (measure + feed-forward / "
-                "reset) require method='statevector' or method='mps'.\n"
+                "reset) require method='statevector', method='mps', or "
+                "method='stabilizer'.\n"
                 f"  Got method={self._method!r}. "
                 "Fix: sf.run(circuit, method='statevector', shots=...) or "
-                "sf.run(circuit, method='mps', shots=..., bond_dim=...)"
+                "sf.run(circuit, method='mps', shots=..., bond_dim=...) or "
+                "sf.run(circuit, method='stabilizer', shots=...)"
             )
         if shots <= 0:
             raise RuntimeError(
@@ -673,6 +703,38 @@ class RustDevice:
                 "(PennyLane parity: finite-shots one-shot mode)"
             )
         seed = kwargs.get("seed", 42)
+        if self._method == "stabilizer":
+            if circuit.n_qubits > 4096:
+                raise ValueError(
+                    "method='stabilizer' supports at most 4096 qubits "
+                    f"(got {circuit.n_qubits}): the tableau cap.\n"
+                    "  Use method='mps' or method='statevector' for larger "
+                    "circuits."
+                )
+            from superfermion.devices._stabilizer_traj import (
+                simulate_dynamic_stabilizer,
+            )
+
+            counts = simulate_dynamic_stabilizer(circuit, shots, seed)
+            counts = _apply_readout_to_counts(
+                counts, kwargs.get("noise_model", None), seed
+            )
+            probabilities = {k: v / shots for k, v in counts.items()}
+            return RunResult(
+                counts=counts,
+                probabilities=probabilities,
+                state=None,
+                statevector=None,
+                shots=shots,
+                circuit=circuit,
+                metadata={
+                    "backend": "python-stabilizer",
+                    "n_qubits": circuit.n_qubits,
+                    "method": "stabilizer",
+                    "sample_path": "python-stabilizer-trajectories",
+                    "dynamic": True,
+                },
+            )
         dag = self._prepare_dag(circuit)
         bond_dim = None
         if self._method == "mps":
@@ -1066,15 +1128,25 @@ class RustDevice:
         cache_key = ("sf_stabilizer_state", None)
         cache_get = getattr(circuit, "_engine_cache_get", None)
         state = cache_get(cache_key) if cache_get is not None else None
+        use_python_tableau = False
         if state is None:
             dag = circuit.to_ir()
             try:
                 state = dag.simulate_to_state("stabilizer")
             except (ValueError, RuntimeError) as e:
-                raise RuntimeError(
-                    "Circuit contains non-Clifford gates — cannot use method='stabilizer'.\n"
-                    "  Use method='statevector' or method='mps' instead."
-                ) from e
+                # The Rust static tableau rejects a few Clifford gates
+                # (SXDG, ECR) with the same ValueError shape as the
+                # statevector's unsupported-gate errors.  Replay those
+                # circuits on the pure-Python Clifford tableau instead of
+                # misreporting them as non-Clifford.
+                if _python_stabilizer_supported(circuit):
+                    use_python_tableau = True
+                    state = None
+                else:
+                    raise RuntimeError(
+                        "Circuit contains non-Clifford gates — cannot use method='stabilizer'.\n"
+                        "  Use method='statevector' or method='mps' instead."
+                    ) from e
             except BaseException as e:  # noqa: BLE001 - PanicException escapes Exception
                 if type(e).__name__ == "PanicException":
                     raise ValueError(
@@ -1083,12 +1155,20 @@ class RustDevice:
                         "method='mps' or 'statevector' for larger circuits."
                     ) from e
                 raise
-            cache_put = getattr(circuit, "_engine_cache_put", None)
-            if cache_put is not None:
-                cache_put(cache_key, state)
+            if not use_python_tableau:
+                cache_put = getattr(circuit, "_engine_cache_put", None)
+                if cache_put is not None:
+                    cache_put(cache_key, state)
 
         if shots > 0:
-            counts = state.sample(shots, seed)
+            if use_python_tableau:
+                from superfermion.devices._stabilizer_traj import (
+                    simulate_dynamic_stabilizer,
+                )
+
+                counts = simulate_dynamic_stabilizer(circuit, shots, seed)
+            else:
+                counts = state.sample(shots, seed)
             # The Rust tableau sampler emits the shared little-endian keys
             # directly (qubit q = bit q of int(key, 2)), matching
             # statevector / MPS / density-matrix reads; no re-keying needed.
@@ -1120,6 +1200,8 @@ class RustDevice:
             fallback_state = circuit.to_ir().simulate_to_state(
                 "statevector", "cpu"
             )
+            if state is None:
+                state = fallback_state
             amplitudes = np.asarray(fallback_state.numpy(), dtype=np.complex128)
 
             def _stab_probabilities() -> dict[str, float]:
@@ -1145,10 +1227,17 @@ class RustDevice:
             shots=shots,
             circuit=circuit,
             metadata={
-                "backend": "rust-cpu",
+                "backend": (
+                    "python-stabilizer" if use_python_tableau else "rust-cpu"
+                ),
                 "method": "stabilizer",
                 "n_qubits": circuit.n_qubits,
                 "probability_path": probability_path,
+                **(
+                    {"sample_path": "python-stabilizer-tableau"}
+                    if use_python_tableau
+                    else {}
+                ),
             },
         )
 

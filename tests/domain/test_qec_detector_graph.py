@@ -1,5 +1,7 @@
 """Circuit-level detector-graph decoder tests (T-A3)."""
 
+import math
+
 import numpy as np
 import pytest
 
@@ -206,6 +208,8 @@ def test_dem_merge_weight_formula_and_zero_detector_skip():
         "zero_detector_components": 1,
         "merged_groups": 3,
         "edges": 3,
+        "engine": "detector-graph-mwpm",
+        "auto_undecomposed": False,
     }
     # Merged pair probability 0.18 -> weight 1.516 < 2*0.847 (boundaries).
     pred, info = dec.decode_with_info([1, 1])
@@ -218,12 +222,18 @@ def test_dem_merge_weight_formula_and_zero_detector_skip():
     assert info["n_detectors"] == 2
     assert info["n_observables"] == 1
     assert info["n_defects"] == 2
-    assert info["weight"] == 1
+    assert info["weight"] == pytest.approx(math.log(0.82 / 0.18), rel=1e-6)
     assert info["prediction_mask"] == 1
     assert dec.last_info == info
     assert dec.decode([1, 0]).tolist() == [0]
     assert dec.decode([0, 1]).tolist() == [0]
     assert dec.decode([0, 0]).tolist() == [0]
+    # A single defect matched to the boundary costs ln((1-0.3)/0.3); an empty
+    # syndrome has zero matching weight.
+    _, single_info = dec.decode_with_info([1, 0])
+    assert single_info["weight"] == pytest.approx(math.log(0.7 / 0.3), rel=1e-6)
+    _, empty_info = dec.decode_with_info([0, 0])
+    assert empty_info["weight"] == 0.0
 
     # A single unmerged 0.1 pair (weight 2.197) loses to boundaries (1.695).
     lighter = DetectorErrorModelDecoder(
@@ -268,8 +278,33 @@ def test_dem_component_xor_observables_and_separators():
 
 def test_dem_errors_zero_probability_and_validation():
     pytest.importorskip("stim")
-    with pytest.raises(ValueError, match="decompose_errors"):
-        DetectorErrorModelDecoder("error(0.01) D0 D1 D2")
+    # Hyperedge instructions (3+ detectors in one component) now use the
+    # pure-Python hypergraph BP+OSD engine instead of being rejected.
+    dec_hyper = DetectorErrorModelDecoder("error(0.01) D0 D1 D2 L0")
+    assert dec_hyper.n_detectors == 3
+    assert dec_hyper.n_observables == 1
+    assert dec_hyper.num_edges == 0
+    assert dec_hyper.stats == {
+        "n_detectors": 3,
+        "n_observables": 1,
+        "error_instructions": 1,
+        "mechanisms": 1,
+        "hyperedge_mechanisms": 1,
+        "zero_detector_mechanisms": 0,
+        "engine": "hypergraph-bposd",
+        "auto_undecomposed": False,
+    }
+    pred, info = dec_hyper.decode_with_info([1, 1, 1])
+    assert pred.tolist() == [1]
+    assert info["decoder"] == "detector_graph"
+    assert info["backend"] == "python"
+    assert info["engine"] == "hypergraph-bposd"
+    assert info["syndrome_valid"] is True
+    assert info["weight"] == 1
+    assert info["prediction_mask"] == 1
+    assert dec_hyper.decode([0, 0, 0]).tolist() == [0]
+    with pytest.raises(ValueError, match="no valid hypergraph correction"):
+        dec_hyper.decode([1, 1, 0])
     with pytest.raises(ValueError, match="64 observables"):
         DetectorErrorModelDecoder("error(0.01) D0 L64")
     with pytest.raises(ValueError, match="probability"):
@@ -449,5 +484,24 @@ def test_dem_circuit_conversion_and_pymatching_agreement():
             assert sinfo["engine"] == "detector-graph-mwpm"
             assert np.array_equal(dec_circuit.decode(dets_u8[idx]), pred[idx])
 
-    with pytest.raises(ValueError, match="decompose_errors"):
-        DetectorErrorModelDecoder(circuit, decompose_errors=False)
+    # decompose_errors=False keeps hyperedges (e.g. Y-error components) and
+    # routes to the hypergraph BP+OSD engine instead of being rejected.
+    undecomposed = DetectorErrorModelDecoder(circuit, decompose_errors=False)
+    assert undecomposed.n_detectors == dem.num_detectors
+    assert undecomposed.n_observables == dem.num_observables
+    assert undecomposed.num_edges == 0
+    assert undecomposed.stats["engine"] == "hypergraph-bposd"
+    assert undecomposed.stats["hyperedge_mechanisms"] > 0
+    undecomp_pred = undecomposed.decode_batch_dense(dets_u8[:40])
+    assert undecomp_pred.shape == (40, dem.num_observables)
+    assert undecomp_pred.dtype == np.uint8
+    assert undecomposed.last_info["engine"] == "hypergraph-bposd-batch"
+    assert undecomposed.last_info["failed_shots"] == []
+    undecomp_err = int(
+        np.any(
+            undecomp_pred.astype(bool) != obs_bool[:40], axis=1
+        ).sum()
+    )
+    # Low-noise d=5 sample: the undecomposed hypergraph decoder still
+    # recovers the logical value almost always.
+    assert undecomp_err <= 5
