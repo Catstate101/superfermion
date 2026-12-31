@@ -31,7 +31,7 @@ Application modules (importable but not promoted to ``sf.*``):
     superfermion.fastvqc      — exact number-conserving XXZ VQC solver
 """
 
-__version__ = "0.1.32"
+__version__ = "0.1.33"
 
 # ── Core imports (only numpy required) ────────────────────────────────
 from superfermion.circuit import Circuit

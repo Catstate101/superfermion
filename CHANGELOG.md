@@ -2,6 +2,66 @@
 
 All notable changes to the Superfermion framework.
 
+## [0.1.33] - 2026-12-31
+
+`superfermion.fastvqc` joins the package with exact structure-exploiting
+simulation and reverse-mode gradients for number-conserving XXZ circuits, the
+QEC module gains extended code presets, hypergraph DEM decoding and dynamic
+stabilizer trajectories, and the tensor-network subsystem receives a full audit
+fix pass with a dedicated test suite and refreshed head-to-head benchmarks.
+
+### Added
+
+- **`superfermion.fastvqc` subpackage**: exact structure-exploiting simulation
+  for number-conserving XXZ circuits: `XXZCircuit` / `brickwork` circuit
+  descriptions with same-side absorption, local-support solvers
+  (`SupportAdjoint`, `ReselectingSupport`), sparse-window baselines
+  (`SparseCellAdjoint`, `JointSparseWindow`), the `ConnectedDefectPlan` rare-tail
+  solver with reverse-mode gradients and interference response, dense reference
+  oracles and arbitrary-precision charge probabilities. The core is NumPy-only
+  (SciPy is imported lazily for flow certificates); adds `test_fastvqc.py`, the
+  FastVQC guide, an API reference section and a corner-case notebook.
+- **Extended QEC codes and hypergraph DEM decoding**: `FourQubitCode`,
+  `FiveQubitCode`, `BivariateBicycleCode` presets and `HoneycombCode`,
+  non-CSS Pauli-stabilizer logical lifecycles in `QECManager`, and the
+  `_HypergraphBPOSD` decoder for undecomposed detector error models with
+  `H e == s` enforcement and BPOSD validation. The Rust `sf-qec` side streams
+  DEM programs over flat components, routes non-decomposable hyperedge
+  mechanisms to the hypergraph BP+OSD engine, tracks matching weights
+  (`decode_with_weight`) in the sparse-blossom decoder, and exposes weighted
+  Union-Find construction through the bindings.
+- **Dynamic stabilizer trajectories**: pure-Python Clifford tableau fallback
+  (`devices/_stabilizer_traj.py`) for dynamic stabilizer runs, and
+  `Circuit._ensure_gates` reattaches cached Rust unitary matrices.
+- **QEC and tensor-network tests and benchmarks**: native QEC decoder and code
+  regression tests, extended-code, hypergraph detector-graph, weighted matching,
+  weighted erasure and dynamic stabilizer tests, the 7-file tensor-network test
+  suite, a refreshed QEC scorecard with the DeltaKit head-to-head benchmark
+  script, report, results and unmeasured-gaps addendum, and refreshed
+  tensor-network head-to-head inputs and results.
+
+### Fixed
+
+- **Tensor-network audit fixes**: validate qubit indices and reject
+  negative/out-of-range indices across `MPS`, `MPO`, `TTN`, `PEPS`, `PEPS3D`
+  and `MERA`; exact routed SWAPs; cumulative SVD cutoff; honor
+  `normalize=False` on the Python conversion path; handle `q0 == q1` in
+  `PEPS`/`PEPS3D`; fix the `TTN` `n=1` root invariant; preserve counters and
+  `max_bond` in MPO/TTN helpers; independent MPO copies; seed handling; validate
+  sample widths/shots; let the numpy-only contraction fallback accept
+  `opt_einsum` strategies such as `optimize="auto"`; corrected `TensorNetwork`
+  docstrings and contract, and the guide statement that only MPS and TTN expose
+  `compress()`.
+- **Docs build**: wrap bare `K<=` comparisons in code spans in `qec.mdx` so the
+  MDX build parses.
+- **CI**: guard stim-dependent DEM string tests with `pytest.importorskip`.
+
+### Changed
+
+- **Documentation and benchmark notes**: updated QEC guide, architecture map,
+  docs overview, API reference, benchmarks index, interop and performance
+  references, mid-circuit guide and the tensor-networks guide.
+
 ## [0.1.32] - 2026-12-29
 
 `superfermion.tensor_networks` arrives with pure NumPy / `opt_einsum` MPS, MPO,
