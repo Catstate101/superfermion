@@ -70,6 +70,7 @@ def _color_circuit(distance, p):
 
 class TestHypergraphDEM:
     def test_hyperedge_mechanism_uses_hypergraph_engine(self):
+        pytest.importorskip("stim")
         dec = DetectorErrorModelDecoder("error(0.01) D0 D1 D2 L0")
         assert dec.n_detectors == 3
         assert dec.n_observables == 1
@@ -538,6 +539,7 @@ class TestNeuralDecoderCornerCases:
 def test_python_graphlike_dem_stats_report_engine_and_auto_undecomposed(
     monkeypatch,
 ):
+    pytest.importorskip("stim")
     import superfermion.qec.decoders as decoders_mod
 
     orig = decoders_mod.RustDetectorGraph
