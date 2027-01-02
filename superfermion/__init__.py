@@ -29,6 +29,9 @@ Application modules (importable but not promoted to ``sf.*``):
     superfermion.pulse        — pulse-level control
     superfermion.viz          — circuit visualization
     superfermion.fastvqc      — exact number-conserving XXZ VQC solver
+
+Optional GPU subpackage (lazy alias ``sf.warpq``; needs PyTorch + CUDA + nvcc):
+    superfermion.warpq        — WarpQ CUDA engine + VRAM/RAM/DISK memory engines
 """
 
 __version__ = "0.1.33"
@@ -228,9 +231,26 @@ __all__ = [
     "mps_expval", "mps_todense",
     # Classical shadows (SUP-22)
     "ClassicalShadow", "classical_shadow", "shadow_expval",
+    # Optional GPU subpackage (lazy, no torch import until use)
+    "warpq",
     # Version
     "__version__",
 ]
+
+
+def __getattr__(name: str):
+    """Lazily resolve optional subpackage aliases (PEP 562).
+
+    ``from superfermion import warpq`` / ``sf.warpq`` returns
+    :mod:`superfermion.warpq_gpu`.  Importing it only needs NumPy; PyTorch is
+    loaded on first engine call, so ``import superfermion`` never pulls torch in.
+    """
+    if name == "warpq":
+        import superfermion.warpq_gpu as _warpq
+
+        globals()["warpq"] = _warpq
+        return _warpq
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 # Announce a newer release on PyPI, if there is one.  Best-effort by design:

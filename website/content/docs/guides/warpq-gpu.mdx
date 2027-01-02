@@ -1,0 +1,370 @@
+---
+title: "WarpQ GPU"
+description: "Optional CUDA engines for maximum-width ring-CZ simulation, fused adjoint gradients, generic gate bytecode, and VRAM/RAM/DISK memory-distribution engines on PyTorch."
+---
+
+`superfermion.warpq_gpu` is an optional CUDA subpackage that packages the WarpQ
+engines together with the memory-distribution engines (VRAM / host RAM / disk
+tiering, streamed statevector, streamed noisy density matrix). It is exposed as a
+lazy top-level alias:
+
+```python
+from superfermion import warpq as wg   # alias of superfermion.warpq_gpu
+```
+
+Importing `superfermion` or resolving the `warpq` alias imports only NumPy;
+PyTorch is imported on first use. `sf.warpq is superfermion.warpq_gpu`, `"warpq"`
+is listed in `superfermion.__all__`, and nothing works without a CUDA device.
+
+## Requirements and first build
+
+- A CUDA build of PyTorch (`torch>=2.0`), the NVIDIA CUDA toolkit (`nvcc`) and
+  `ninja`. On Colab, select a GPU runtime (T4 or newer).
+- The extension (`warpq_master_v2_ext`) is compiled on first use with
+  `torch.utils.cpp_extension.load_inline` from the verbatim sources shipped in
+  `superfermion.warpq_gpu._cuda_source`, then reused from the torch extensions
+  cache (`~/.cache/torch_extensions`). The first build takes about a minute on a
+  Tesla T4.
+- `wg.status()` returns a diagnostic snapshot: `torch_installed`,
+  `torch_version`, `cuda_available`, `cuda_version`, `device_name`, `cuda_home`,
+  `extension_loaded`, `available`, and `extension_name`.
+- `wg.is_available()` returns whether the extension can be built and run here
+  (torch importable, CUDA available, and nvcc discoverable); it does not compile
+  anything.
+- `wg.load_extension(verbose=False)` compiles (once per process, thread-safe) and
+  returns the extension module, raising `RuntimeError` with install hints when
+  torch, CUDA, nvcc or the build itself is missing.
+
+```python
+from superfermion import warpq as wg
+
+print(wg.status())
+if wg.is_available():
+    wg.load_extension(verbose=False)   # first call compiles, later calls reuse the cache
+```
+
+## Ansatz conventions
+
+Two different CZ edge conventions are used; they are not interchangeable.
+
+| Convention | Edges | Used by |
+|---|---|---|
+| **Ring-CZ** | `(q, q + 1)` for `q = 0..N-2` **and** the closing edge `(N - 1, 0)` | `cz_ring_forward`, `cz_ring_adjoint`, `run_unified_dense`, `cz_ring_chunk`, `execute_generic` (when you encode it) |
+| **Open chain** | `(q, q + 1)` for `q = 0..N-2`, no closing edge | `streamed_sf_statevector`, `streamed_noisy_dm` |
+
+The **ring-CZ ansatz** has `L` layers. Each layer applies `RY(theta_ry[l, q])`
+then `RZ(theta_rz[l, q])` to every qubit, followed by `CZ` on the ring edges.
+The **open-chain ansatz** applies the same per-layer rotations followed by `CZ`
+on the open chain only. `streamed_noisy_dm` is a slightly different open-chain
+model: each layer applies `RY(theta_ry[l, q])` only (no `RZ`), then an
+independent bit-flip channel `rho -> (1 - p) rho + p X rho X` on every qubit,
+then the open-chain `CZ` layer. All engines return the expectation value
+`<sum_i Z_i>` starting from `|0...0>` and use single-precision arithmetic.
+
+## Quick start
+
+```python
+import torch
+from superfermion import warpq as wg   # alias of superfermion.warpq_gpu
+
+if wg.is_available():
+    ry = torch.randn(4, 2, 10)   # [B, L, N]
+    rz = torch.randn(4, 2, 10)
+    values = wg.cz_ring_forward(ry, rz)              # [4] fp32 <sum Z>
+    value, g_ry, g_rz = wg.cz_ring_adjoint(ry[:1], rz[:1])
+
+    exp, tiers = wg.run_unified_dense(
+        ry[0], rz[0], n_chunks=8, vram_chunks=3, ram_chunks=3
+    )
+
+    gates = [("h", q, None, None) for q in range(6)]
+    gates += [("cx", q, q + 1, None) for q in range(5)]
+    terms = {f"Z{q}": 1.0 for q in range(6)}
+    out = wg.execute_generic(gates, torch.zeros(1, 1), terms, n_qubits=6)
+```
+
+## API summary
+
+| Function / class | Inputs | Returns | Limits and notes |
+|---|---|---|---|
+| `cz_ring_forward(theta_ry, theta_rz, *, device=None)` | `[B, L, N]` or `[L, N]` real tensors/arrays; cast to `float32` on the CUDA device | `float32` CUDA tensor `[B]`, or a 0-d tensor for `[L, N]` input | `5 <= N <= 28`. For `N > 12` keeps a persistent static GPU workspace of `B * 2**N * 8` bytes that the extension never frees. Single precision with `--use_fast_math`. |
+| `cz_ring_adjoint(theta_ry, theta_rz, *, device=None)` | Same shapes as `cz_ring_forward` | `(value, grad_ry, grad_rz)` float32 CUDA tensors with shapes `([B], [B, L, N], [B, L, N])`, or `((), [L, N], [L, N])` for `[L, N]` input | `5 <= N <= 11` (shared-memory fused adjoint kernel). Fused reverse-mode gradients in one kernel call. |
+| `encode_ops(gates)` | Iterable of 4-sequences `(op, q0, q1, pidx)`; `op` is an `OpCode`, an int `0..9`, or a case-insensitive name `h x y z rx ry rz cx cz rzz` | `int32` array `[G, 4]` | `q1` is required for `cx`/`cz`/`rzz` (`None` or `-1` for one-qubit gates); `pidx` is required for `rx`/`ry`/`rz`/`rzz` (`None` or `-1` otherwise). Qubit bounds are checked by `execute_generic`. |
+| `encode_pauli_sum(terms, *, n_qubits=None)` | Mapping `{label: coefficient}` or iterable of `(label, coefficient)`; labels like `"Z0 Z1"` or `"Z0Z1"` (`""` or `"I"` is identity) | `(coeffs, xmask, zmask, ycnt)`: `float32 [M]` and three `int32 [M]` arrays | Coefficients must be finite real numbers (complex only with zero imaginary part). A qubit may not appear twice in one term. |
+| `execute_generic(gates, params, pauli_terms, n_qubits, *, device=None)` | Encoded `[G, 4]` ops or gate iterable; params `[B, P]` or `[P]`; Pauli sum mapping or the 4-tuple from `encode_pauli_sum` | `float32` CUDA tensor `[B]`, or 0-d tensor for 1-D params | `1 <= N <= 30`. `N <= 12` runs in shared memory; `N > 12` uses the persistent HBM workspace (`B * 2**N * 8` bytes) with automatic low-11-qubit tile fusion. Angles are used exactly as given (no implicit scaling). Input state is `|0...0>`. |
+| `cz_ring_chunk(state, base_offset, n_qubits)` | One contiguous 1-D `complex64` CUDA chunk holding global indices `[base_offset, base_offset + numel)` | `None` (in place) | Low-level building block of `run_unified_dense`, exposed for testing and advanced use. |
+| `z_sum_chunk(state, base_offset, n_qubits)` | Same indexing contract | Python `float` (`<sum_i Z_i>`, accumulated in double) | Same as above. |
+| `run_unified_dense(theta_ry, theta_rz, n_chunks=8, vram_chunks=3, ram_chunks=3, *, swap_dir=None, device=None)` | `[L, N]` or `[1, L, N]` (single circuit) | `(float, {"VRAM": int, "RAM": int, "DISK": int})` | `N <= 62`; `n_chunks` a power of two with `log2(n_chunks) <= N`; tiers non-negative and `vram_chunks + ram_chunks <= n_chunks`. |
+| `UnifiedChunkStore(n_chunks, chunk_dim, vram_chunks, ram_chunks, swap_dir=None, *, device=None)` | Chunked `complex64` state store with fixed tier placement | `.fetch(cid)` CUDA chunk, `.save(cid, chunk)`, `.cleanup()`, `.tiers` | Chunk 0 starts in `|0...0>`, all other chunks at zero. Disk chunks are `swap_dir/c_{cid}.bin` `numpy.memmap` files. `swap_dir` is required when any chunk is on disk. `cleanup()` releases tensors and empties the CUDA cache; disk files stay. |
+| `streamed_sf_statevector(theta_ry, theta_rz, *, device=None)` | `[L, N]` or `[1, L, N]`, `N` even | Python `float` | `2 <= N <= 62`. Streams `2**L` boundary branches through host RAM (`2 * 2**L * 2**(N/2) * 8` bytes). |
+| `streamed_noisy_dm(theta_ry, p_bf=0.05, *, device=None)` | `[L, N]` or `[1, L, N]`, `N` even; `p_bf` in `[0, 1]` | Python `float` | `2 <= N <= 62`. `4**L` branches; one `2**N`-element `complex64` density matrix per half-register is live at a time. |
+| `status()`, `is_available()`, `load_extension(verbose=False)` | — | Environment diagnostics / extension handle | See above. `OpCode` is the `IntEnum` of bytecode opcodes `H=0 X=1 Y=2 Z=3 RX=4 RY=5 RZ=6 CX=7 CZ=8 RZZ=9`. |
+
+## Ring-CZ forward, adjoint and VQE
+
+`cz_ring_forward` evaluates a batch of ring-CZ circuits in one kernel call, and
+`cz_ring_adjoint` returns the value together with the exact fused gradients for
+`5 <= N <= 11`:
+
+```python
+import torch
+from superfermion import warpq as wg
+
+ry = torch.randn(8, 4, 16, device="cuda")   # [B, L, N]
+rz = torch.randn(8, 4, 16, device="cuda")
+values = wg.cz_ring_forward(ry, rz)         # shape [8]
+
+ry_p = torch.randn(3, 8, device="cuda", requires_grad=True)   # [L, N], N=8
+rz_p = torch.randn(3, 8, device="cuda", requires_grad=True)
+opt = torch.optim.Adam([ry_p, rz_p], lr=0.1)
+for _ in range(50):
+    opt.zero_grad()
+    value, g_ry, g_rz = wg.cz_ring_adjoint(ry_p.detach(), rz_p.detach())
+    ry_p.grad, rz_p.grad = g_ry, g_rz
+    opt.step()
+print(float(value))                          # converged <sum_i Z_i>
+```
+
+A 50-step VQE at `N = 8`, `L = 3` took 206.5 ms on a T4 through the SF library
+path (4.13 ms per step; energy 0.6785 -> -7.9858; an earlier audit run on the
+same GPU model measured 152.5 ms).
+
+## Generic gate bytecode and Pauli sums
+
+`execute_generic` runs arbitrary circuits built from the ten opcodes
+(`H X Y Z RX RY RZ CX CZ RZZ`) on up to 30 qubits and returns an arbitrary
+Pauli-sum expectation value:
+
+```python
+import numpy as np
+from superfermion import warpq as wg
+
+n = 6
+gates = [("ry", q, None, q) for q in range(n)]              # pidx 0..5
+gates += [("cz", q, q + 1, None) for q in range(n - 1)]
+gates += [("cz", n - 1, 0, None)]                            # close the ring
+ops = wg.encode_ops(gates)                                   # int32 [G, 4]
+
+params = np.linspace(-0.5, 0.5, n, dtype=np.float32)         # [P]
+terms = {f"Z{q}": 1.0 for q in range(n)}
+value = wg.execute_generic(ops, params, terms, n_qubits=n)   # 0-d fp32 tensor
+print(float(value))
+```
+
+The same `ops`/`params`/`terms` with a batched `params` of shape `[B, P]`
+returns shape `[B]`. Parameter indices must satisfy `pidx < P`. Parameter-free
+circuits must pass a 2-D `[B, 0]` `params` array.
+
+`encode_pauli_sum` exposes the mask format directly if you want to reuse an
+encoded operator across calls:
+
+```python
+coeffs, xmask, zmask, ycnt = wg.encode_pauli_sum({"X0 Z1": 0.5, "Y2": -1.0}, n_qubits=4)
+value = wg.execute_generic(ops, params, (coeffs, xmask, zmask, ycnt), n_qubits=n)
+```
+
+## Memory-distributed dense ring-CZ
+
+`run_unified_dense` splits the exact dense `2**N`-amplitude `complex64` state
+vector into `n_chunks` equal chunks of `2**(N - log2(n_chunks))` amplitudes.
+Placement is fixed at construction: the first `vram_chunks` live in CUDA VRAM,
+the next `ram_chunks` in host RAM, and the remaining chunks in
+`swap_dir/c_{cid}.bin` `numpy.memmap` files. Each layer applies RY/RZ on all
+qubits and the ring-CZ sign. The return value is `(expectation, tiers)`:
+
+```python
+import numpy as np
+from superfermion import warpq as wg
+
+ry = np.random.default_rng(2027).standard_normal((1, 20)).astype(np.float32)
+rz = np.random.default_rng(2028).standard_normal((1, 20)).astype(np.float32)
+
+# n=20, 8 chunks of 2**17 amplitudes (1 MiB each), 2 on disk
+value, tiers = wg.run_unified_dense(
+    ry, rz, n_chunks=8, vram_chunks=3, ram_chunks=3, swap_dir="/tmp/sf_swap"
+)
+print(value, tiers)   # tiers == {"VRAM": 3, "RAM": 3, "DISK": 2}
+import pathlib
+print(sorted(p.name for p in pathlib.Path("/tmp/sf_swap").glob("c_*.bin")))
+# ['c_6.bin', 'c_7.bin'] -- disk memmaps stay when swap_dir is given
+```
+
+When `swap_dir` is `None` and disk chunks are used, a temporary directory is
+created and removed after the call. `UnifiedChunkStore` is the underlying store
+and can be used directly (`fetch(cid)` returns a CUDA chunk, `save(cid, chunk)`
+writes back to its tier) when building custom distributed kernels.
+
+Tier counts are **placement budgets, not hard memory caps**: the kernels still
+materialize working copies on the GPU (one chunk at a time) and in host RAM
+(active state, staging buffers), so the measured GPU and host peaks can exceed
+the nominal tier sizes.
+
+## Streamed open-chain statevector
+
+`streamed_sf_statevector` evaluates the exact open-chain RY/RZ/CZ expectation
+for even `N` up to 62 by splitting the qubits into two halves and streaming the
+`2**L` boundary branches through host RAM one at a time, then assembling the
+expectation from streamed Gram matrices:
+
+```python
+import numpy as np
+from superfermion import warpq as wg
+
+rng = np.random.default_rng(5098)
+ry = rng.standard_normal((2, 48)).astype(np.float32)   # [L, N]
+rz = rng.standard_normal((2, 48)).astype(np.float32)
+value = wg.streamed_sf_statevector(ry, rz)
+print(value)   # exact <sum_i Z_i> for the 48-qubit open-chain ansatz
+```
+
+Host memory follows the exact formula `2 * 2**L * 2**(N/2) * 8` bytes
+(2 layers: 1 GiB at 48 qubits, 2 GiB at 50, 4 GiB at 52). Measured T4 GPU peak
+was about 8.5x the sub-register size (`2**(N/2)` `complex64` amplitudes).
+
+## Streamed noisy density matrix
+
+`streamed_noisy_dm` evaluates the exact noisy open-chain expectation for even
+`N` up to 62 with per-qubit bit-flip noise (no `RZ`) by evolving the `4**L`
+branch density matrices one half-register at a time:
+
+```python
+import numpy as np
+from superfermion import warpq as wg
+
+rng = np.random.default_rng(7078)
+ry = rng.standard_normal((2, 8)).astype(np.float32)
+value = wg.streamed_noisy_dm(ry, p_bf=0.05)   # matches the dense noisy DM reference
+print(value)   # ~1.0952081 (fp32 engine; dense fp64 reference 1.0952081159629445)
+```
+
+Only one `2**N`-element `complex64` density matrix per half-register is live at
+a time; the printed size figure is `4**(N/2) * 8` bytes and the measured T4
+working set was about 5x that figure.
+
+## Verified T4 results
+
+An end-to-end rerun was executed through the packaged library
+(`superfermion==0.1.33`, `from superfermion import warpq`) on a Colab 14.56 GiB
+Tesla T4 (Python 3.13, PyTorch 2.14.1+cu130, CUDA 13.0): the wheel installed
+cleanly, the lazy `warpq` alias resolved without importing PyTorch, the first
+`wg.load_extension()` call compiled `warpq_master_v2_ext` in 64.9 s, and the GPU
+pytest suite reported **33 passed, 1 skipped**. Numeric results reproduced the
+earlier audit run to within `4.8e-7` (most values bit-exact, and the 31-qubit
+value within `3.6e-15`), and matched float64 dense references, exact analytic
+formulas and same-session competitor anchors within single-precision tolerance.
+
+**Memory-distribution engines (T4, SF-library run):**
+
+| Case | Measured value | Reference | Time |
+|---|---|---|---|
+| `run_unified_dense` 31 qubits, `L=1`, 32 chunks (12 VRAM / 10 RAM / 10 DISK), 16 GiB state | `19.768755` | analytic `19.768767` | 1,142.75 s |
+| `run_unified_dense` 24 qubits, `L=2`, 8 chunks (3 / 3 / 2 disk) | `7.7502430` | dense fp64 `7.7502425` | 2.25 s |
+| same, forced split (1 VRAM / 2 RAM / 5 disk) | `7.7502430` | dense fp64 | 4.32 s |
+| same, forced split (0 VRAM / 1 RAM / 7 disk) | `7.7502430` | dense fp64 | 5.44 s |
+| same, all VRAM (8 / 0 / 0) | `7.7502430` | dense fp64 | 0.48 s |
+| `run_unified_dense` 20 qubits, `L=2`, 8 chunks (3 / 3 / 2 disk) | `6.0858244` | dense fp64 `6.0858230` | 0.37 s |
+| `streamed_sf_statevector` 52 qubits, `L=2`, open chain | `14.822906` | analytic `14.822953` | 19.90 s |
+| `streamed_sf_statevector` 52 qubits, `L=1`, open chain | `30.460323` | analytic `30.460432` | 7.07 s |
+| `streamed_sf_statevector` 50 qubits, `L=2` | `16.193245` | analytic `16.193258` | 9.93 s |
+| `streamed_sf_statevector` 48 qubits, `L=2` | `18.911129` | analytic `18.911131` | 4.96 s |
+| `streamed_sf_statevector` parity 16 / 20 / 24 qubits (`L=2`) | abs error `1.09e-6` / `9.62e-7` / `3.89e-6` | analytic (dense fp64 identical for `N=16/20`) | — |
+| `streamed_noisy_dm` parity 8 / 10 / 12 qubits (`L=2` / `L=2` / `L=1`), `p_bf=0.05` | abs error `3.4e-7` / `9.6e-7` / `1.6e-6` | dense noisy DM fp64 | — |
+| `streamed_noisy_dm` `p_bf=0` vs streamed statevector, 16 / 20 qubits | abs diff `9.8e-7` / `5.6e-7` | analytic `2.7681848` / `8.6594082` | — |
+| `streamed_noisy_dm` `p_bf=0` anchors 24 / 26 qubits | abs error `2.45e-6` / `7.48e-7` | analytic `6.6164743` / `9.6273142` | — |
+| `streamed_noisy_dm` 24 / 26 qubits, `L=2`, `p_bf=0.05` | `5.5072145` / `7.9404758` | no dense reference (memory-bounded) | 20.56 s / 87.41 s |
+
+**31-qubit run details:** 32 chunks of `512 MiB` (`536,870,912` bytes) each;
+the 10 disk chunks wrote exactly `5,368,709,120` bytes of memmap files
+(`swap_dir/c_{cid}.bin`) for a `17,179,869,184`-byte (16 GiB) state. Measured
+GPU peak delta was `9,728 MB` (PyTorch allocator peak `9,728 MB`, reserved
+`9,730 MB`) and host peak delta `9,129 MB` (nominal tiers: 6 GiB VRAM / 5 GiB
+RAM).
+
+**Streamed memory details (`L=2`, T4):**
+
+| Qubits | Host formula | Host peak delta | GPU torch peak delta | Sub-register |
+|---|---|---|---|---|
+| 48 | 1,024 MiB | 1,023.7 MB | 1,088 MB (8.5x) | 128 MiB |
+| 50 | 2,048 MiB | 2,047.8 MB | 2,176 MB (8.5x) | 256 MiB |
+| 52 | 4,096 MiB | 4,095.7 MB | 4,352 MB (8.5x) | 512 MiB |
+
+The `L=1`, 52-qubit run used a 512 MiB sub-register, a 2,048 MiB host formula
+(measured host delta 2,047.7 MB) and the same 8.5x GPU torch delta (4,352 MB).
+
+**Noisy density-matrix memory details (`L=2`, `p_bf=0.05`, T4):**
+
+| Qubits | DM figure (`4**(N/2)*8` B) | Torch peak delta | Ratio to figure | GPU peak delta | Host peak delta |
+|---|---|---|---|---|---|
+| 24 | 128 MiB | 640.2 MB | 5.001 | 768.0 MB | 0.00 MB |
+| 26 | 512 MiB | 2,560.3 MB | 5.001 | 3,072.0 MB | 0.02 MB |
+
+**Generic bytecode engine (`execute_generic`, `L=2`):** matched
+`cz_ring_forward` to `4.8e-7 .. 3.4e-5` for `N = 10..24` and `2.6e-3` at
+`N = 28`, and the dense fp64 reference to `6.4e-5` (`N = 20`) and `1.0e-4`
+(`N = 24`). Median latency was `0.99 ms` at `N = 10/12`, `1.29 ms` at
+`N = 16`, `6.19 ms` at `N = 20`, `89.1 ms` at `N = 24` and `1.76 s` at
+`N = 28` (168 gates, 112 parameters).
+
+**Accuracy envelope:** single-precision parity versus float64 references was
+`1e-6 .. 4e-5` for streamed statevectors up to 52 qubits, `1.2e-5` for the
+31-qubit dense run, `3e-7 .. 2e-6` for small noisy parity, and about `1e-4`
+for dense 24-qubit / `2.6e-3` for generic 28-qubit expectations. Do not use
+the engines as a float64 reference.
+
+## Performance
+
+Single-sweep latency of `cz_ring_forward` (`L=4`, batch 1, T4, SF-library run;
+median of repeats), compared with same-session competitor anchors on the same
+circuit:
+
+| Qubits | WarpQ `cz_ring_forward` | CUDA-Q SV fp64 | CUDA-Q SV fp32 | PennyLane `lightning.gpu` | Qiskit Aer GPU |
+|---|---|---|---|---|---|
+| 8 | 0.092 ms | 1.70 ms | 2.71 ms | 5.97 ms | 3.98 ms |
+| 16 | 0.309 ms | 4.30 ms | 6.57 ms | 12.76 ms | 11.87 ms |
+| 24 | 28.96 ms | 180.37 ms | 53.43 ms | 599.56 ms | 727.06 ms |
+| 28 | 467.56 ms | 3,183.85 ms | 826.22 ms | 10,504.81 ms | 13,314.13 ms |
+
+CUDA-Q tensor-network contraction took 0.10 / 3.23 / 6.95 / 9.50 s at
+`N = 8 / 16 / 24 / 28`. Batched calls (`B = 1024` at `N = 10`) reached about
+2.7 million circuits per second (3.0 million in the earlier audit; small
+batches `B <= 128` are launch-bound and varied between sessions). The fused
+adjoint VQE (`N = 8`, `L = 3`, 50 steps) ran in 206.5 ms against 9,435.6 ms for
+a CUDA-Q parameter-shift VQE of the same ansatz (adjoint gradients versus
+parameter-shift evaluation is a different algorithmic cost, so treat that
+comparison as an anchor only). An earlier audit run on the same T4 model
+measured the same expectation values with WarpQ medians of 0.071 / 0.383 /
+23.51 / 402.27 ms and comparable competitor timings, so treat differences of a
+few tens of percent between sessions as noise.
+
+## Limitations and honest scope
+
+- **CUDA-only, single precision.** Nothing runs on CPU; the extension needs a
+  CUDA build of PyTorch, the CUDA toolkit (`nvcc`) and `ninja`. Results carry
+  fp32 error (see the accuracy envelope above).
+- **Two ansatz conventions.** Ring-CZ (`cz_ring_forward`, `cz_ring_adjoint`,
+  `run_unified_dense`) and open-chain CZ (`streamed_sf_statevector`,
+  `streamed_noisy_dm`) differ by the closing edge; see the table above.
+- **Memory tiers are placement budgets, not caps.** The measured 31-qubit T4
+  run peaked at a GPU delta of 9,728 MB against a nominal 6 GiB VRAM tier and a
+  host delta of 9,129 MB against a nominal 5 GiB RAM tier.
+- **Persistent GPU workspaces.** `cz_ring_forward` (`N > 12`) and
+  `execute_generic` (`N > 12`) keep static GPU buffers of `B * 2**N * 8` bytes
+  for the lifetime of the process; on the T4 a single `N = 28` sweep peaked at
+  `2,648 MB` GPU memory and `execute_generic` pushed the device peak to
+  `4,696 MB`. Streamed engines allocated about 8.5x the sub-register on GPU for
+  `streamed_sf_statevector` and about 5x the one-matrix figure for
+  `streamed_noisy_dm`.
+- **Excluded experimental cells.** The v7 M2 out-of-core engine is not ported
+  (measured peak was at least 3.5x the full dense state), and neither is the
+  Exp 5 K-way sub-register formula (it silently truncates when `N % K != 0`).
+  The NumPy photonics subpackage (`superfermion.photonics`) is unrelated.
+- **Not a universal speedup claim.** The timings above are T4 measurements of
+  specific ansatze; other circuits, precisions or hardware can rank engines
+  differently.
+
+## See also
+
+- [API Reference](/docs/reference/api)
+- [Execution](/docs/guides/execution)
+- [Gradients & VQE](/docs/guides/gradients)
+- [Performance](/docs/reference/performance)
